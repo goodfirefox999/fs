@@ -384,6 +384,18 @@ def cmd_rules_lint(args: argparse.Namespace) -> int:
     _p, _w = _sbb(_rf(reg.policy, rs.rules, task_kinds=tuple(reg.task_kinds)), _silent, _unreach, _q)
     problems.extend(_p)
     warnings.extend(_w)
+    # d3. 双引擎规则 id 映射（ts-parity §2 机器可读版）：映射引用的 py/ts id 必须存在，
+    #     每条断言级 Python 规则必须登记，TS 侧新增规则必须先登记映射（ts-parity §4 第 2 条）。
+    from app_zeri.lint_static import check_ts_parity as _ctp, load_ts_parity as _ltp, load_ts_rule_ids as _ltri
+
+    _mapping = _ltp(Path("core-rule/config/ts_parity.yaml"))
+    if _mapping is not None:
+        _ts_ids = _ltri(Path("core-rule/config/ts_rule_ids.txt"))
+        problems.extend(
+            _ctp(_mapping, {r.rule_id for r in rs.rules}, _ts_ids, path_label="ts_parity.yaml")
+        )
+        if _ts_ids is None:
+            warnings.append("ts_rule_ids.txt 不存在：TS 侧新增规则无法被校验，请到 fengshui-mp 跑 scripts/export-zeri-rule-ids.mjs")
     # e. 联调开关接线（2026-11-03 评审第四节）：demo_veto 只允许 CLI/测试两条通路
     problems.extend(check_demo_veto_wiring(Path(".")))
     print(f"cap_applied: {json.dumps(groups['cap_applied'], ensure_ascii=False)}")

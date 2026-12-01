@@ -22,6 +22,22 @@
 - `make determinism` 双指纹与优化前逐位相同（`decision=2117634d5dbe9b4c output=730dd34c5e6bb6d0`）；
   test-fast 1524→1533（+9）；C19 lint 通过。诊断全文见工作区 `择日程序_深度诊断与优化路线_2026-12-02.md`。
 
+### 对拍地基：ts-parity 规则 id 映射进代码（2026-12-02）
+
+`docs/ts-parity.md` §5 自认「D3_* 与 PUB-* 完整映射尚未逐条建立、Python 侧无 ts-parity CI job」。
+本轮把映射变成机器可读并接进 lint：
+
+- `core-rule/config/ts_parity.yaml`：44 条 TS 规则（22 D3 + 22 五派）逐条登记 `ts ↔ py ↔ parity`，
+  parity 五档（eligible/blocked/semantic_gap/python_missing/ts_missing）。**现状诚实登记：eligible 0 条**
+  （无已考证规则），blocked 27 条，semantic_gap 3 条（金神七煞层级不同 / SH 冲山冲命合一条 / TX 五星 vs 加符），
+  **python_missing 14 条**（TS 先行、Python 无对应：日破/时破/日家三煞/时家三煞/受死/四废/往亡/十恶大败/协纪诸事皆忌等）。
+  另更正 ts-parity §2.1 一处：`D3_DAY_ON_YEAR_SAN_SHA` 原写对应 DG-SANXING-001，语义不同，改为 python_missing。
+- `core-rule/config/ts_rule_ids.txt`：由 fengshui-mp `scripts/export-zeri-rule-ids.mjs`（mp `d2a43a5`）导出的 TS 规则 id 清单。
+- `lint_static.check_ts_parity` 三条不变式：映射引用的 py id 必须存在；每条断言级 Python 规则必须登记
+  （pairs 或 python_only，DEF-/ASSERT- 豁免）；给定 TS 清单时双向交叉——TS 新增规则未登记 → 阻断。
+- 斗首 TS 侧为单包无逐条 ruleId，6 条 DS-* 列 python_only，不做包级伪映射。
+- `rules lint` 接线 d3；tests +6（含真仓库 44 条清单精确一致断言）。
+
 ### 性能：全年穷举提速 ~15%（3.62s → 2.95–3.18s，2026-11-26）
 
 cProfile 实测热点（v3 评审猜测的「逐候选×逐时辰叠加」不成立）：133,542 次判定各做一次

@@ -24,8 +24,11 @@ from app_zeri.lint_static import (
     check_coverage_gaps,
     check_question_numbering,
     check_routing_consistency,
+    check_ts_parity,
     dead_derive_functions,
     load_routing_baseline,
+    load_ts_parity,
+    load_ts_rule_ids,
     routing_findings,
     split_by_baseline,
     unimported_modules,
@@ -339,3 +342,56 @@ class TestRoutingConsistency:
 
     def test_baseline_loader_missing_file_is_all_drift(self) -> None:
         assert load_routing_baseline(Path("/nonexistent/routing_baseline.yaml")) == (set(), set(), None)
+
+
+class TestTsParityMapping:
+    """双引擎规则 id 映射（ts-parity §2 机器可读版）的三条不变式，合成样本反证。"""
+
+    @staticmethod
+    def _mapping(pairs, python_only=()):
+        return {"pairs": pairs, "python_only": list(python_only)}
+
+    def test_py_id_must_exist(self) -> None:
+        m = self._mapping([{"ts": "D3_X", "py": "PUB-NOPE", "parity": "blocked"}])
+        msgs = check_ts_parity(m, {"PUB-A"}, None, path_label="t")
+        assert any("PUB-NOPE" in x and "不存在" in x for x in msgs), msgs
+
+    def test_every_assertion_rule_must_be_registered(self) -> None:
+        m = self._mapping([], python_only=["PUB-A"])
+        msgs = check_ts_parity(m, {"PUB-A", "PUB-B", "DEF-X", "ASSERT-Y"}, None, path_label="t")
+        assert msgs == ["t: 规则 PUB-B 未登记映射（pairs 或 python_only）——两仓同步纪律要求同轮登记"], msgs
+
+    def test_parity_enum_and_consistency(self) -> None:
+        m = self._mapping([
+            {"ts": "A", "py": "PUB-A", "parity": "weird"},
+            {"ts": "B", "py": "PUB-A", "parity": "python_missing"},
+            {"ts": "C", "py": None, "parity": "blocked"},
+        ])
+        msgs = check_ts_parity(m, {"PUB-A"}, None, path_label="t")
+        assert any("parity='weird'" in x for x in msgs)
+        assert any("python_missing 却给了" in x for x in msgs)
+        assert any("parity=blocked 但 py 为空" in x for x in msgs)
+
+    def test_ts_ids_cross_check_both_directions(self) -> None:
+        m = self._mapping([{"ts": "D3_OLD", "py": None, "parity": "python_missing"}])
+        msgs = check_ts_parity(m, set(), {"D3_NEW"}, path_label="t")
+        assert any("D3_OLD" in x and "导出清单里不存在" in x for x in msgs), msgs
+        assert any("D3_NEW" in x and "未登记映射" in x for x in msgs), msgs
+
+    def test_consistent_mapping_is_silent(self) -> None:
+        m = self._mapping([{"ts": "D3_A", "py": ["PUB-A", "PUB-B"], "parity": "blocked"}], python_only=["PUB-C"])
+        assert check_ts_parity(m, {"PUB-A", "PUB-B", "PUB-C", "DEF-Z"}, {"D3_A"}, path_label="t") == []
+
+    def test_real_repo_mapping_is_consistent_with_rule_lib_and_ts_export(self) -> None:
+        import core_rule
+        root = Path(__file__).resolve().parents[2]
+        reg = core_rule.default_registry()
+        m = load_ts_parity(root / "core-rule" / "config" / "ts_parity.yaml")
+        ts_ids = load_ts_rule_ids(root / "core-rule" / "config" / "ts_rule_ids.txt")
+        assert m is not None and ts_ids is not None
+        assert len(ts_ids) == 44, "TS 导出清单数量变了：mp 侧规则增删，先更新 ts_parity.yaml 再提交"
+        msgs = check_ts_parity(m, {r.rule_id for r in reg.ruleset.rules}, ts_ids, path_label="ts_parity.yaml")
+        assert msgs == [], "\n".join(msgs)
+        # 对拍资格现状必须诚实：当前 0 条 eligible（无已考证规则）
+        parities = [p["parity"] for p in m["pairs"]]
+        assert parities.count("eligible") == 0 and parities.count("blocked") > 0

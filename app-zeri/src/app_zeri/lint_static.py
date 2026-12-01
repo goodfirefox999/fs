@@ -559,3 +559,76 @@ def split_by_baseline(
         for name, spec in policy.schools.items()
         if getattr(spec, "enabled", True) and getattr(spec, "layer", "scoring") == "scoring"
     }
+
+
+# C19-exempt: 纯函数无缓存
+def load_ts_parity(path: Path) -> dict | None:
+    """读 ts_parity.yaml；文件不存在 → None（调用方静默，与 check_question_numbering 同策）。"""
+    if not path.exists():
+        return None
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return data
+
+
+# C19-exempt: 纯函数无缓存
+def check_ts_parity(
+    mapping: dict, rule_ids: set[str], ts_ids: set[str] | None, *, path_label: str
+) -> list[str]:
+    """双引擎规则 id 映射的三条不变式（2026-12-02 诊断 §2 E-4；纯数据比对）。
+
+    1. 映射引用的每个 Python rule_id 必须存在于规则库（防拼错/删规则不更映射）；
+    2. 每条断言级 Python 规则（非 DEF-/ASSERT- 前缀）必须出现在 ``pairs[].py`` 或 ``python_only``
+       （防新增规则不登记映射——两仓同步纪律的机器兜底）；
+    3. 给定 ``ts_ids``（从 fengshui-mp 仓导出的清单）时，映射引用的每个 TS id 必须在清单里，
+       且清单里 ``D3_*``/五派前缀的每个 id 必须被映射（防 TS 侧先上线未登记规则，ts-parity §4 第 2 条）。
+    """
+    problems: list[str] = []
+    mapped_py: set[str] = set()
+    ts_seen: set[str] = set()
+    for p in mapping.get("pairs") or []:
+        ts = str(p.get("ts", ""))
+        if not ts:
+            problems.append(f"{path_label}: pairs 条目缺 ts 字段")
+            continue
+        ts_seen.add(ts)
+        py = p.get("py")
+        pys = [] if py is None else (list(py) if isinstance(py, list) else [py])
+        for rid in pys:
+            mapped_py.add(str(rid))
+            if rid not in rule_ids:
+                problems.append(f"{path_label}: {ts} 映射的 Python 规则 {rid} 不存在")
+        parity = str(p.get("parity", ""))
+        if parity not in {"eligible", "blocked", "semantic_gap", "python_missing", "ts_missing"}:
+            problems.append(f"{path_label}: {ts} parity={parity!r} 不在允许集合")
+        if parity == "python_missing" and pys:
+            problems.append(f"{path_label}: {ts} parity=python_missing 却给了 py={pys}")
+        if parity != "python_missing" and not pys:
+            problems.append(f"{path_label}: {ts} parity={parity} 但 py 为空")
+    for rid in mapping.get("python_only") or []:
+        mapped_py.add(str(rid))
+        if rid not in rule_ids:
+            problems.append(f"{path_label}: python_only 的 {rid} 不存在")
+    for rid in sorted(rule_ids):
+        if rid.startswith(("DEF-", "ASSERT-")):
+            continue
+        if rid not in mapped_py:
+            problems.append(f"{path_label}: 规则 {rid} 未登记映射（pairs 或 python_only）——两仓同步纪律要求同轮登记")
+    if ts_ids is not None:
+        for ts in sorted(ts_seen - ts_ids):
+            problems.append(f"{path_label}: TS 规则 {ts} 在 fengshui-mp 导出清单里不存在（TS 侧已删/改名？）")
+        for ts in sorted(ts_ids - ts_seen):
+            problems.append(f"{path_label}: TS 规则 {ts} 未登记映射（TS 侧先上线未考证规则？ts-parity §4 第 2 条）")
+    return problems
+
+
+# C19-exempt: 纯函数无缓存
+def load_ts_rule_ids(path: Path) -> set[str] | None:
+    """读 fengshui-mp 导出的 TS 规则 id 清单（每行一个，`#` 注释）；不存在 → None。"""
+    if not path.exists():
+        return None
+    out: set[str] = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        s = line.split("#", 1)[0].strip()
+        if s:
+            out.add(s)
+    return out

@@ -1,0 +1,215 @@
+api_version: 1
+# 双引擎规则 id 映射（ts-parity §2 的机器可读版；`rules lint` 校验两侧 id 都存在）。
+#
+# 为什么进代码而不是只留在 docs/ts-parity.md：映射是「对拍脚本」与「同轮同步纪律」的输入，
+# 文档里的表格会漂移且无法被 CI 抓住（2026-12-02 诊断 §2 E-4）。
+#
+# parity 字段（对拍资格，ts-parity §4 第 3 条）：
+#   eligible    —— 两侧语义一致 **且** Python 侧 citation.verified_by 非空（当前 0 条）
+#   blocked     —— 两侧语义一致，但 Python 侧 status≠已考证 → 对拍只能比「事实值」不能比「判定」
+#   semantic_gap—— 两侧语义不同，不得直接互转（如 TS 正煞/傍煞是几何档位，Python 是规则结论类型）
+#   python_missing—— Python 侧无对应规则（TS 先行；按 ts-parity §4 第 2 条须在 Python 侧补登记或说明理由）
+#   ts_missing  —— Python 侧有规则、TS 侧无（Python 独有，不构成对拍缺口）
+#
+# 本文件**只登记映射，不改任何一侧的判定**。
+pairs:
+  # ---- 大煞前置层（TS dasha.ts D3_* ↔ Python public/PUB-* / donggong）----
+  - ts: D3_YEAR_SAN_SHA_ON_MOUNTAIN
+    py: PUB-SANSHA-001
+    parity: blocked
+    note: 年三煞占山。Python 待考证→unknown；TS 硬排除。Q-002/Q-020 口径未裁。
+  - ts: D3_MONTH_SAN_SHA_ON_MOUNTAIN
+    py: PUB-SANSHA-002
+    parity: blocked
+  - ts: D3_DAY_SAN_SHA_ON_MOUNTAIN
+    py: PUB-MING-SANSHA-001
+    parity: blocked
+    note: 日三煞占山=年命三煞口径存疑（Python category「年命三煞」）
+  - ts: D3_HOUR_SAN_SHA_ON_MOUNTAIN
+    py: null
+    parity: python_missing
+  - ts: D3_DAY_ON_YEAR_SAN_SHA
+    py: null
+    parity: python_missing
+    note: ts-parity §2.1 曾写对应 DG-SANXING-001，语义不同（日支犯年三煞≠三星值日），更正为 python_missing
+  - ts: D3_HOUR_ON_DAY_SAN_SHA
+    py: null
+    parity: python_missing
+  - ts: D3_SUI_PO
+    py: PUB-SUIPO-001
+    parity: blocked
+  - ts: D3_YUE_PO
+    py: PUB-YUEPO-001
+    parity: blocked
+  - ts: D3_RI_PO
+    py: null
+    parity: python_missing
+  - ts: D3_SHI_PO
+    py: null
+    parity: python_missing
+  - ts: D3_CHONG_SHAN
+    py: PUB-CHONGSHAN-001
+    parity: blocked
+  - ts: D3_CHONG_ZHU_MING
+    py: PUB-CHONGMING-001
+    parity: blocked
+  - ts: D3_JIN_SHEN_QI_SHA
+    py: DG-JINSHEN-001
+    parity: semantic_gap
+    note: Python 金神七煞属董公派（DG），TS 放公共大煞层；三版本存疑未编码（ts-parity §2.1）
+  - ts: D3_SI_LI_SI_JUE
+    py: [PUB-SILI-001, PUB-SIJUE-001]
+    parity: blocked
+    note: Q-027 是否适用安葬待裁
+  - ts: D3_YANG_GONG_JI
+    py: PUB-YANGGONG-001
+    parity: blocked
+  - ts: D3_CHONG_SANG
+    py: [PUB-SANG-001, PUB-SANG-002]
+    parity: blocked
+    note: 重丧/三丧 Python 为慎用级待考证
+  - ts: D3_SHOU_SI
+    py: null
+    parity: python_missing
+    note: 受死。school_policy.yaml public 描述列出了「受死」，但规则库无对应 yaml——声明与实现不符
+  - ts: D3_SI_FEI
+    py: null
+    parity: python_missing
+  - ts: D3_WANG_WANG
+    py: null
+    parity: python_missing
+  - ts: D3_DA_BAI_MONTHLY
+    py: null
+    parity: python_missing
+  - ts: D3_SHI_E_DA_BAI
+    py: null
+    parity: python_missing
+  - ts: D3_XIEJI_ALL_JI
+    py: null
+    parity: python_missing
+    note: 协纪等第「诸事皆忌」。Q-030 神煞宜忌等第原文与取用层未裁
+
+  # ---- 正五行（TS packs/zhengwuxing.ts ↔ Python zhengwuxing/）----
+  - ts: ZWX_BU_LONG
+    py: ZWX-BULONG-001
+    parity: blocked
+  - ts: ZWX_FU_SHAN
+    py: ZWX-FUSHAN-001
+    parity: blocked
+  - ts: ZWX_XIANG_ZHU
+    py: ZWX-XIANGSHOU-001
+    parity: blocked
+    note: Q-013 相主取用口径
+  - ts: ZWX_TIAO_HOU
+    py: ZWX-TIAOHOU-001
+    parity: blocked
+  - ts: ZWX_TONG_GUAN
+    py: ZWX-TONGGUAN-001
+    parity: blocked
+
+  # ---- 三合（TS packs/sanhe.ts ↔ Python sanhe/）----
+  - ts: SH_SAN_HE_JU
+    py: SH-SANHEJU-001
+    parity: blocked
+    note: Q-025 语义与出处不符待裁
+  - ts: SH_LIU_HE
+    py: SH-LIUHE-001
+    parity: blocked
+  - ts: SH_LU_MA_GUI_REN_DAO_SHAN
+    py: SH-LUMAGUIREN-001
+    parity: blocked
+  - ts: SH_CHONG_SHAN_CHONG_MING
+    py: SH-CHONGSHAN-MARKER-001
+    parity: semantic_gap
+    note: TS 为冲山冲命合一条；Python 为「冲山标记」且 fact 用 suipo.hit_mountain——需核对
+
+  # ---- 董公（TS packs/donggong.ts ↔ Python donggong/）----
+  - ts: DG_SHA_GONG_ZHI_XING_REN_ZHUAN
+    py: DG-SANXING-001
+    parity: blocked
+    note: Python 2026-11-03 评审标 data_integrity broken（60 甲子表未按月建分组）
+  - ts: DG_JIAN_CHU
+    py: DG-JIANCHU-001
+    parity: blocked
+  - ts: DG_GOU_CHEN_HEI_DAO
+    py: DG-GOUCHEN-001
+    parity: blocked
+  - ts: DG_JIN_SHEN_XIU
+    py: DG-JINSHEN-001
+    parity: blocked
+  - ts: DG_AN_CHUANG_JIU_XIU
+    py: null
+    parity: python_missing
+    note: 安床九丑 TS 独有
+
+  # ---- 天星（TS packs/tianxing.ts ↔ Python tianxing/）----
+  - ts: TX_SUN_DAO_SHAN
+    py: TX-SUNDAO-001
+    parity: blocked
+  - ts: TX_SUN_DAO_XIANG
+    py: null
+    parity: python_missing
+    note: Python TX-SUNDAO-001 的 fact 含 sun_daoxiang，规则只判到山——可合并映射，待核
+  - ts: TX_MOON_SAN_HE_GONG_ZHAO
+    py: [TX-MOONDAO-001, TX-SANHEGONG-001]
+    parity: blocked
+  - ts: TX_FIVE_PLANETS
+    py: TX-JIAFU-001
+    parity: semantic_gap
+    note: 五星 vs 加符，需核对；Python 另有 riyue_jiafu fact
+
+  # ---- 玄空大卦（TS packs/xuankongDagua.ts ↔ Python xuankong_dagua/）----
+  - ts: XK_GUA_YUN_DANG_WANG
+    py: XK-GUAYUN-001
+    parity: blocked
+  - ts: XK_WANG_QI_DAO_SHAN_XIANG
+    py: XK-WANGQI-001
+    parity: blocked
+  - ts: XK_CHOU_YAO_HUAN_XIANG
+    py: XK-CHOUYAO-001
+    parity: blocked
+  - ts: XK_GUA_QI_PEI_HE
+    py: XK-GUAQI-001
+    parity: blocked
+
+  # ---- 斗首（参考层）----
+  # TS packs/doushou.ts 为单包，无逐条 ruleId（导出清单不含 DOU_SHOU），因此**不能**逐条映射；
+  # Python 6 条 DS-* 全部列入 python_only。包级对拍见 ts-parity.md §2.2（双端已同步）。
+
+# Python 侧有、TS 侧无对应（不构成对拍缺口，仅登记；由 lint 自动校验不漏）
+python_only:
+  - DG-DASHA-001           # 董公大煞 reject。TS D3_XIEJI_ALL_JI「协纪等第诸事皆忌」语义相近但未经核对，不合并映射
+  - DS-DEWEI-001           # 斗首 6 条：TS 侧为单包无逐条 ruleId，不可逐条映射
+  - DS-HUAQI-001
+  - DS-LIANZHEN-001
+  - DS-POJUN-001
+  - DS-SANWU-001
+  - DS-SANYUAN-001
+  - PUB-TAISUI-001          # 太岁占山（有争议，ADR-0013 降级）
+  - PUB-SANSHA-003          # 三煞占向（有争议）
+  - PUB-WUHUANG-001         # 年五黄到山
+  - PUB-WUHUANG-PALACE-001  # 年五黄到宫
+  - PUB-ZIBAI-JI-001
+  - PUB-ZIBAI-DAY-001
+  - PUB-ZIBAI-MONTH-001
+  - PUB-ZIBAI-HOUR-001
+  - PUB-XIU-JI-001          # 值宿吉
+  - PUB-XIU-XIONG-001       # 值宿凶
+  - PUB-BANHE-001
+  - PUB-SANHEFU-001
+  - PUB-YUEJIAN-001
+  - PUB-CHONGSHAN-002
+  - PUB-CHONGMING-002
+  - PUB-TIANDE-001
+  - PUB-YUEDE-001
+  - PUB-YUEDE-HE-001
+  - PUB-TIANSHE-001
+  - PUB-XIANGSHOU-001
+  - PUB-DAXIAOYUE-001     # 以下 9 条 evaluable=false（起例未实现）
+  - PUB-DUTIAN-001
+  - PUB-FUBING-001
+  - PUB-GUANGFU-001
+  - PUB-JIAQU-001
+  - PUB-JIAQU-002
+  - PUB-XIUJIU-001
+  - PUB-YINFU-001
