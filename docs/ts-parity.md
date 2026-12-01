@@ -90,8 +90,13 @@
 ## 5. 当前缺口（诚实登记）
 
 - 大煞层 0 条可对拍（见 §2.1）；
-- `D3_*` 与 `PUB-*` 的完整映射尚未逐条建立，§2.1 只覆盖 11 条；
-- Python 侧无 `ts-parity` CI job；
+- ~~`D3_*` 与 `PUB-*` 的完整映射尚未逐条建立~~ → **2026-12-02 已机器可读**：`core-rule/config/ts_parity.yaml`
+  逐条登记 44 条 TS 规则（22 D3 + 22 五派）的 `ts ↔ py ↔ parity`，`rules lint` 校验两侧 id 存在且 TS 新增规则必登记。
+  现状 parity 分布：eligible **0** / blocked 28 / semantic_gap 3 / **python_missing 13**（TS 先行、Python 无对应：
+  日破/时破/日家三煞/时家三煞/受死/四废/往亡/十恶大败/协纪诸事皆忌/安床九丑等——这些是 Python 侧的补规则清单）。
+  §2.1 勘误：`D3_DAY_ON_YEAR_SAN_SHA` 原写对应 `DG-SANXING-001`，语义不同（日支犯年三煞 ≠ 三星值日），已改 python_missing。
+- ~~Python 侧无 `ts-parity` CI job~~ → 映射校验已进 `rules lint`（CI test job）；**判定级对拍 job 仍无**（blocked 于 0 条 eligible）。
+- TS 规则 id 清单由 fengshui-mp `npm run export:zeri-ids` 导出到 `core-rule/config/ts_rule_ids.txt`；TS 侧增删规则后必跑。
 - 432 局替卦在 TS 侧未全量固化（oracle 仅 216 局下卦）。
 
 本文件是映射基线，不是完成证明。后续每补一条映射，在此登记并附对拍证据。
