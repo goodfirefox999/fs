@@ -14,6 +14,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.core.json --noEmit",
     "scan": "node scripts/scan-compliance.mjs",
+    "export:zeri-ids": "node scripts/export-zeri-rule-ids.mjs",
     "content": "node scripts/generate-content.mjs",
     "desktop:dev": "Desktop=1 DESKTOP_DEV_SERVER=http://localhost:5199 concurrently -k -s first \"vite -c desktop/vite.config.ts\" \"wait-on http://localhost:5199 && electron desktop/main.cjs\"",
     "desktop:web": "vite -c desktop/vite.config.ts",
