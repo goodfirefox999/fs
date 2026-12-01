@@ -1,0 +1,147 @@
+api_version: 1
+# routing 与规则适用面互核基线（2026-12-02 诊断 §1.4；check_routing_consistency 读取）。
+#
+# 口径：每条 entry 是一条**已知且已登记**的矛盾（沉默派 / 漏路由）。lint 对比本基线——
+#   - 基线内 → 非阻断提示（「待 Q-033 处置」）
+#   - 基线外 → 阻断（新引入的漂移不许再共存）
+# 闭环规则：修复一条就从这里删一条（与 coverage_gaps.yaml 同形）；只许显式刷新，不许为变绿而扩。
+#
+# 为什么不直接修数据：扩大 task_kinds = 扩大命中面（AGENTS 第 8 条），须走 Q-033 人类裁定。
+blocked_by: Q-033
+entries:
+  # ---- 沉默派：routing 路由了评分派，但该派对这事项可评规则 0 条 ----
+  - kind: silent_school
+    task: 动土
+    school: sanhe
+  - kind: silent_school
+    task: 动土
+    school: donggong
+  - kind: silent_school
+    task: 动土
+    school: xuankong_dagua
+  - kind: silent_school
+    task: 动土
+    school: tianxing
+  - kind: silent_school
+    task: 上梁
+    school: sanhe
+  - kind: silent_school
+    task: 上梁
+    school: donggong
+  - kind: silent_school
+    task: 竖柱
+    school: sanhe
+  - kind: silent_school
+    task: 竖柱
+    school: donggong
+  - kind: silent_school
+    task: 安门
+    school: donggong
+  - kind: silent_school
+    task: 安灶
+    school: donggong
+  - kind: silent_school
+    task: 入宅
+    school: sanhe
+  - kind: silent_school
+    task: 移徙
+    school: zhengwuxing
+  - kind: silent_school
+    task: 移徙
+    school: donggong
+  - kind: silent_school
+    task: 破土
+    school: donggong
+  - kind: silent_school
+    task: 破土
+    school: tianxing
+  - kind: silent_school
+    task: 立碑
+    school: sanhe
+  - kind: silent_school
+    task: 立碑
+    school: donggong
+  - kind: silent_school
+    task: 修坟
+    school: donggong
+  - kind: silent_school
+    task: 修祠
+    school: sanhe
+  - kind: silent_school
+    task: 修祠
+    school: donggong
+  - kind: silent_school
+    task: 安龛
+    school: donggong
+  - kind: silent_school
+    task: 升座
+    school: donggong
+  - kind: silent_school
+    task: 开光
+    school: donggong
+  - kind: silent_school
+    task: 嫁娶
+    school: tianxing
+  - kind: silent_school
+    task: 纳采
+    school: zhengwuxing
+  - kind: silent_school
+    task: 纳采
+    school: donggong
+  - kind: silent_school
+    task: 出行
+    school: donggong
+  - kind: silent_school
+    task: 签约
+    school: zhengwuxing
+  - kind: silent_school
+    task: 签约
+    school: donggong
+  - kind: silent_school
+    task: 开业
+    school: zhengwuxing
+  - kind: silent_school
+    task: 交易
+    school: zhengwuxing
+  - kind: silent_school
+    task: 交易
+    school: donggong
+  - kind: silent_school
+    task: 求医
+    school: donggong
+  - kind: silent_school
+    task: 祭祀
+    school: donggong
+  # ---- 漏路由：规则 task_kinds 含该事项，routing 未路由该派（规则永远跑不到） ----
+  - kind: unreachable_rule
+    rule_id: TX-JIAFU-001
+    task: 入宅
+    school: tianxing
+  - kind: unreachable_rule
+    rule_id: TX-MOONDAO-001
+    task: 入宅
+    school: tianxing
+  - kind: unreachable_rule
+    rule_id: TX-SANHEGONG-001
+    task: 入宅
+    school: tianxing
+  - kind: unreachable_rule
+    rule_id: TX-SUNDAO-001
+    task: 入宅
+    school: tianxing
+  - kind: unreachable_rule
+    rule_id: XK-CHOUYAO-001
+    task: 安葬
+    school: xuankong_dagua
+  - kind: unreachable_rule
+    rule_id: XK-GUAQI-001
+    task: 安葬
+    school: xuankong_dagua
+  - kind: unreachable_rule
+    rule_id: XK-GUAYUN-001
+    task: 安葬
+    school: xuankong_dagua
+  - kind: unreachable_rule
+    rule_id: XK-WANGQI-001
+    task: 安葬
+    school: xuankong_dagua

@@ -38,6 +38,10 @@ __all__ = [
     "check_coverage_gaps",
     "check_question_numbering",
     "check_demo_veto_wiring",
+    "check_routing_consistency",
+    "routing_findings",
+    "load_routing_baseline",
+    "split_by_baseline",
 ]
 
 #: 参与扫描的源码根（相对仓库根）。测试与工具脚本**不**算调用点。
@@ -444,3 +448,114 @@ def check_demo_veto_wiring(repo_root: Path) -> list[str]:
                         "（开关只在 CLI 参数与测试代码里）"
                     )
     return problems
+
+
+# C19-exempt: 纯函数无缓存
+def load_routing_baseline(path: Path) -> tuple[set[tuple[str, str, str]], set[tuple[str, str, str]], str | None]:
+    """读 routing_baseline.yaml → (沉默派集合, 漏路由集合, blocked_by)。
+
+    沉默派键 = (task, school)；漏路由键 = (rule_id, task, school)。文件不存在 → 空集（全部当新漂移）。
+    """
+    if not path.exists():
+        return set(), set(), None
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    silent: set[tuple[str, str, str]] = set()
+    unreachable: set[tuple[str, str, str]] = set()
+    for e in data.get("entries") or []:
+        kind = str(e.get("kind", ""))
+        if kind == "silent_school":
+            silent.add(("silent", str(e["task"]), str(e["school"])))
+        elif kind == "unreachable_rule":
+            unreachable.add((str(e["rule_id"]), str(e["task"]), str(e["school"])))
+    return silent, unreachable, data.get("blocked_by")
+
+
+# C19-exempt: 纯函数无缓存
+def _scoring_schools(policy) -> dict[str, str]:
+    """routing 关心的派别 → layer。
+
+    排除 reject 层（不做评分，不要求事项覆盖）与 reference 层（school_policy 明确规定
+    「默认不入路由、用户显式勾选才评估」，未路由是设计而非漂移）。
+    """
+    return {
+        name: spec.layer
+        for name, spec in policy.schools.items()
+        if getattr(spec, "enabled", True) and getattr(spec, "layer", "scoring") == "scoring"
+    }
+
+
+# C19-exempt: 纯函数无缓存
+def routing_findings(policy, rules, *, task_kinds: Iterable[str]) -> list[tuple[str, tuple[str, ...], str]]:
+    """结构化版本：[(kind, key, message)]；key 与基线键同形。"""
+    out: list[tuple[str, tuple[str, ...], str]] = []
+    layers = _scoring_schools(policy)
+    cover: dict[str, dict[str, int]] = {s: {} for s in layers}
+    tk = tuple(task_kinds)
+    active = [
+        r for r in rules
+        if r.school in layers and getattr(r, "evaluable", True) and getattr(r, "status", None) != "弃用"
+    ]
+    for rule in active:
+        for t in (rule.applies_to.task_kinds or tk):
+            cover[rule.school][t] = cover[rule.school].get(t, 0) + 1
+
+    for t in tk:
+        for s in policy.route(t):
+            if s in layers and cover[s].get(t, 0) == 0:
+                out.append((
+                    "silent_school", ("silent", t, s),
+                    f"routing.{t} 路由了 {s}，但该派对「{t}」可评规则 0 条（沉默派）",
+                ))
+
+    routed_by_task = {t: set(policy.route(t)) for t in tk}
+    for rule in active:
+        for t in (rule.applies_to.task_kinds or ()):
+            if t in routed_by_task and rule.school not in routed_by_task[t]:
+                out.append((
+                    "unreachable_rule", (rule.rule_id, t, rule.school),
+                    f"{rule.rule_id} 适用「{t}」但 routing.{t} 未路由 {rule.school}（规则永远跑不到）",
+                ))
+    return out
+
+
+def check_routing_consistency(policy, rules, *, task_kinds: Iterable[str]) -> list[str]:
+    """routing 表与规则 ``applies_to.task_kinds`` 是两份独立维护的数据，必须互相一致（2026-12-02 诊断 §1.4）。
+
+    两条不变式（纯数据比对，不执行引擎）：
+    1. **路由了评分派，该派对此事项必须有可评规则**。否则报告里该派永远
+       "沉默派"（no_verdict），共识分母被结构性压低——用户看到"三派一致"其实
+       只有两派在评。
+    2. **规则的 task_kinds 含某事项，routing 必须路由该派到此事项**。否则规则
+       写好了、测试过了，但**永远跑不到**（与 2026-11-02 死模块事故同形）。
+
+    为什么是 lint 而不是直接修数据：扩大 task_kinds = 扩大命中面（AGENTS 第 8 条），
+    必须走 Q-033 人类裁定；本 check 负责让矛盾**可见且不可再漂移**。
+    已知矛盾登记在 ``core-rule/config/routing_baseline.yaml``，由 CLI 层拆成阻断/非阻断。
+    """
+    return [m for _, _, m in routing_findings(policy, rules, task_kinds=task_kinds)]
+
+
+def split_by_baseline(
+    findings: list[tuple[str, tuple[str, ...], str]],
+    silent: set[tuple[str, str, str]],
+    unreachable: set[tuple[str, str, str]],
+    blocked_by: str | None,
+) -> tuple[list[str], list[str]]:
+    """按基线拆分 → (阻断 problems, 非阻断 warnings)。基线内每条仍出 warning（不得静默）。"""
+    problems: list[str] = []
+    warnings: list[str] = []
+    tag = f"；待 {blocked_by} 处置" if blocked_by else "；待登记 QUESTION"
+    for kind, key, msg in findings:
+        known = key in (silent if kind == "silent_school" else unreachable)
+        (warnings if known else problems).append(msg + tag)
+    return problems, warnings
+    """routing 关心的派别 → layer。
+
+    排除 reject 层（不做评分，不要求事项覆盖）与 reference 层（school_policy 明确规定
+    「默认不入路由、用户显式勾选才评估」，未路由是设计而非漂移）。
+    """
+    return {
+        name: spec.layer
+        for name, spec in policy.schools.items()
+        if getattr(spec, "enabled", True) and getattr(spec, "layer", "scoring") == "scoring"
+    }

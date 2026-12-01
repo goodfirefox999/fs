@@ -15,12 +15,19 @@ from __future__ import annotations
 import textwrap
 from pathlib import Path
 
+from types import SimpleNamespace
+
 import yaml
+from core_rule.policy import SchoolPolicy, SchoolSpec
 from app_zeri.lint_static import (
     build_index,
     check_coverage_gaps,
     check_question_numbering,
+    check_routing_consistency,
     dead_derive_functions,
+    load_routing_baseline,
+    routing_findings,
+    split_by_baseline,
     unimported_modules,
 )
 
@@ -239,3 +246,96 @@ class TestQuestionNumbering:
     def test_real_repo_is_clean(self) -> None:
         root = Path(__file__).resolve().parents[2]
         assert check_question_numbering(root / "docs" / "QUESTIONS.md") == []
+
+
+class TestRoutingConsistency:
+    """routing 与规则适用面是两份独立维护的数据，必须机器核对（2026-12-02 诊断 §1.4）。
+
+    两份样本都是合成的：真仓库当前**就有** 22 个事项路由了评分派却 0 条可评、8 条规则
+    因漏路由永远跑不到——这条 check 上线即红，由 Q-033 承接修复，不许为了变绿放宽检查。
+    """
+
+    @staticmethod
+    def _policy(routing: dict[str, tuple[str, ...]]) -> SchoolPolicy:
+        schools = {
+            name: SchoolSpec(name=name, layer=layer)
+            for name, layer in (("public", "reject"), ("zhengwuxing", "scoring"),
+                                ("donggong", "scoring"), ("sanhe", "scoring"))
+        }
+        return SchoolPolicy(schools=schools, routing=routing, default_route=("public",))
+
+    @staticmethod
+    def _rule(rid: str, school: str, tasks: tuple[str, ...], evaluable: bool = True, status: str = "待考证") -> SimpleNamespace:
+        return SimpleNamespace(rule_id=rid, school=school, applies_to=SimpleNamespace(task_kinds=tasks),
+                               evaluable=evaluable, status=status)
+
+    def test_routed_school_without_rules_is_flagged(self) -> None:
+        policy = self._policy({"动土": ("public", "zhengwuxing", "donggong")})
+        rules = [self._rule("ZWX-1", "zhengwuxing", ("动土",)), self._rule("DG-1", "donggong", ("安葬",))]
+        msgs = check_routing_consistency(policy, rules, task_kinds=("动土", "安葬"))
+        assert any("动土" in m and "donggong" in m and "0 条" in m for m in msgs), msgs
+
+    def test_rule_unreachable_because_not_routed_is_flagged(self) -> None:
+        policy = self._policy({"安葬": ("public", "zhengwuxing")})
+        rules = [self._rule("DG-1", "donggong", ("安葬",))]
+        msgs = check_routing_consistency(policy, rules, task_kinds=("安葬",))
+        assert any("DG-1" in m and "安葬" in m and "未路由" in m for m in msgs), msgs
+
+    def test_consistent_repo_is_silent(self) -> None:
+        policy = self._policy({"安葬": ("public", "zhengwuxing", "donggong")})
+        rules = [self._rule("ZWX-1", "zhengwuxing", ("安葬",)), self._rule("DG-1", "donggong", ("安葬",))]
+        assert check_routing_consistency(policy, rules, task_kinds=("安葬",)) == []
+
+    def test_unevaluable_rules_do_not_count_as_coverage(self) -> None:
+        """evaluable=false 的规则不进评估集，不能拿来证明「该派对这事项有规则」。"""
+        policy = self._policy({"安葬": ("public", "donggong")})
+        rules = [self._rule("DG-1", "donggong", ("安葬",), evaluable=False)]
+        msgs = check_routing_consistency(policy, rules, task_kinds=("安葬",))
+        assert any("安葬" in m and "donggong" in m for m in msgs), msgs
+
+    def test_reject_layer_and_task_kinds_empty_are_exempt(self) -> None:
+        """reject 层（public）不做评分，不要求事项覆盖；task_kinds 为空=不限事项，视为覆盖全部。"""
+        policy = self._policy({"出行": ("public",)})
+        rules = [self._rule("PUB-1", "public", ()), self._rule("ZWX-ALL", "zhengwuxing", ())]
+        assert check_routing_consistency(policy, rules, task_kinds=("出行",)) == []
+
+    def test_reference_layer_not_routed_is_by_design(self) -> None:
+        """参考层（斗首）「默认不入路由、显式勾选才评估」是 school_policy 的明文设计，不得报为漏路由。"""
+        policy = self._policy({"安葬": ("public", "zhengwuxing")})
+        policy.schools["doushou"] = SchoolSpec(name="doushou", layer="reference")
+        rules = [self._rule("ZWX-1", "zhengwuxing", ("安葬",)), self._rule("DS-1", "doushou", ("安葬",))]
+        assert check_routing_consistency(policy, rules, task_kinds=("安葬",)) == []
+
+    def test_real_repo_findings_match_baseline_exactly(self) -> None:
+        """真仓库：check 看见的矛盾 = 基线登记的矛盾，一条不多（新漂移会阻断）一条不少（基线无僵尸）。
+
+        修复一条就从 routing_baseline.yaml 删一条——基线里有而仓库已无 → 基线过期，同样红。
+        """
+        import core_rule
+        root = Path(__file__).resolve().parents[2]
+        reg = core_rule.default_registry()
+        findings = routing_findings(reg.policy, list(reg.ruleset.rules), task_kinds=tuple(reg.task_kinds))
+        silent, unreachable, q = load_routing_baseline(root / "core-rule" / "config" / "routing_baseline.yaml")
+        assert q == "Q-033"
+        live = {key for kind, key, _ in findings}
+        assert live == (silent | unreachable), {
+            "新漂移(未登记)": sorted(live - (silent | unreachable)),
+            "基线僵尸(已修未删)": sorted((silent | unreachable) - live),
+        }
+        problems, warnings = split_by_baseline(findings, silent, unreachable, q)
+        assert problems == []
+        assert len(warnings) == len(findings) and all("Q-033" in w for w in warnings)
+
+    def test_new_drift_is_blocking_and_stale_baseline_is_visible(self) -> None:
+        """基线外的新矛盾 → problems（阻断）；基线里的 → warnings 但仍出现（不得静默）。"""
+        policy = self._policy({"安葬": ("public", "zhengwuxing", "donggong")})
+        rules = [self._rule("ZWX-1", "zhengwuxing", ("安葬",))]   # donggong 对安葬 0 条
+        findings = routing_findings(policy, rules, task_kinds=("安葬",))
+        assert [k for _, k, _ in findings] == [("silent", "安葬", "donggong")]
+        problems, warnings = split_by_baseline(findings, set(), set(), "Q-033")
+        assert len(problems) == 1 and "Q-033" in problems[0] and warnings == []
+        problems, warnings = split_by_baseline(findings, {("silent", "安葬", "donggong")}, set(), "Q-033")
+        assert problems == [] and len(warnings) == 1
+
+    def test_baseline_loader_missing_file_is_all_drift(self) -> None:
+        assert load_routing_baseline(Path("/nonexistent/routing_baseline.yaml")) == (set(), set(), None)

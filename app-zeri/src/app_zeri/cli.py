@@ -371,6 +371,19 @@ def cmd_rules_lint(args: argparse.Namespace) -> int:
     )
     # d. 裁定记录编号唯一且连续（审计链）：并发追加会让同一 Q 号出现两份互斥裁定
     problems.extend(check_question_numbering(Path("docs/QUESTIONS.md")))
+    # d2. routing 与规则适用面互核（2026-12-02 诊断 §1.4：22 个事项路由了沉默派、8 条规则漏路由）。
+    #     基线内（routing_baseline.yaml 已登记）→ 非阻断提示，不得静默；基线外 → 阻断。
+    #     只报不修——扩大 task_kinds = 扩大命中面（AGENTS 第 8 条），修复走 Q-033。
+    from app_zeri.lint_static import (
+        load_routing_baseline as _lrb,
+        routing_findings as _rf,
+        split_by_baseline as _sbb,
+    )
+
+    _silent, _unreach, _q = _lrb(Path("core-rule/config/routing_baseline.yaml"))
+    _p, _w = _sbb(_rf(reg.policy, rs.rules, task_kinds=tuple(reg.task_kinds)), _silent, _unreach, _q)
+    problems.extend(_p)
+    warnings.extend(_w)
     # e. 联调开关接线（2026-11-03 评审第四节）：demo_veto 只允许 CLI/测试两条通路
     problems.extend(check_demo_veto_wiring(Path(".")))
     print(f"cap_applied: {json.dumps(groups['cap_applied'], ensure_ascii=False)}")

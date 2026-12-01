@@ -4,6 +4,24 @@
 
 ## [Unreleased]
 
+### 诊断：择日引擎全年「零判定」的根因链 + routing/适用面互核门禁（2026-12-02）
+
+实测（修祠/动土/安葬，2027 全年，含 `--allow-unverified`）：365 天全 `NEEDS_REVIEW`、共识比恒 `0/0`、
+`publishable=false`。事实层健康（`facts.donggong.jianchu=收`、`wuhuang.hit_mountain=true` 均正确产出），
+规则加载与命中也健康，断点在**74/86 条规则 status=待考证** → ADR-0014 规定命中只进 `demo_hits`，
+`SchoolResult` 全空。这是纪律下的正确行为，但意味着引擎当前对用户「只能排除、不能推荐」。
+
+同时发现 `school_policy.routing` 与规则 `applies_to.task_kinds` 两份手维护数据**互不校验**：
+22 个事项路由了评分派却 0 条可评（沉默派 34 条）、8 条规则因漏路由永远跑不到（TX×4 对入宅、XK×4 对安葬）。
+
+- `lint_static.check_routing_consistency` / `routing_findings` / `load_routing_baseline` / `split_by_baseline`：
+  纯数据比对（不执行引擎）。参考层（doushou，默认不入路由）与 reject 层豁免；`evaluable=false` 不计入覆盖。
+  已知矛盾登记 `core-rule/config/routing_baseline.yaml`（42 条，`blocked_by: Q-033`）：基线内 → 非阻断提示
+  （不得静默，每条标 Q-033），基线外 → 阻断；修复一条删一条，基线僵尸同样红。
+- **不直接修数据**：扩 task_kinds = 扩大命中面（AGENTS 第 8 条），走 Q-033 人类裁定。
+- `make determinism` 双指纹与优化前逐位相同（`decision=2117634d5dbe9b4c output=730dd34c5e6bb6d0`）；
+  test-fast 1524→1533（+9）；C19 lint 通过。诊断全文见工作区 `择日程序_深度诊断与优化路线_2026-12-02.md`。
+
 ### 性能：全年穷举提速 ~15%（3.62s → 2.95–3.18s，2026-11-26）
 
 cProfile 实测热点（v3 评审猜测的「逐候选×逐时辰叠加」不成立）：133,542 次判定各做一次
