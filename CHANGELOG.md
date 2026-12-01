@@ -29,8 +29,8 @@
 
 - `core-rule/config/ts_parity.yaml`：44 条 TS 规则（22 D3 + 22 五派）逐条登记 `ts ↔ py ↔ parity`，
   parity 五档（eligible/blocked/semantic_gap/python_missing/ts_missing）。**现状诚实登记：eligible 0 条**
-  （无已考证规则），blocked 27 条，semantic_gap 3 条（金神七煞层级不同 / SH 冲山冲命合一条 / TX 五星 vs 加符），
-  **python_missing 14 条**（TS 先行、Python 无对应：日破/时破/日家三煞/时家三煞/受死/四废/往亡/十恶大败/协纪诸事皆忌等）。
+  （无已考证规则），blocked 28 条，semantic_gap 3 条（金神七煞层级不同 / SH 冲山冲命合一条 / TX 五星 vs 加符），
+  **python_missing 13 条**（TS 先行、Python 无对应：日破/时破/日家三煞/时家三煞/受死/四废/往亡/十恶大败/协纪诸事皆忌等）。
   另更正 ts-parity §2.1 一处：`D3_DAY_ON_YEAR_SAN_SHA` 原写对应 DG-SANXING-001，语义不同，改为 python_missing。
 - `core-rule/config/ts_rule_ids.txt`：由 fengshui-mp `scripts/export-zeri-rule-ids.mjs`（mp `d2a43a5`）导出的 TS 规则 id 清单。
 - `lint_static.check_ts_parity` 三条不变式：映射引用的 py id 必须存在；每条断言级 Python 规则必须登记
