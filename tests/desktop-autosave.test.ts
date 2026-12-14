@@ -10,7 +10,13 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 const writes: unknown[][] = []
 const archives = [
   {
-    id: 'a1', title: '档案一', inputHash: 'old-hash',
+    id: 'a1',
+    title: '档案一',
+    schemaVersion: 1,
+    createdAt: 1,
+    updatedAt: 1,
+    rulePackVersion: 'test',
+    inputHash: 'old-hash',
     lastEvaluation: { inputHash: 'old-hash', evaluatedAt: 1, verdict: 'KEEP' },
     state: { sittingDeg: 100 },
   },
@@ -28,7 +34,9 @@ describe('档案自动保存', () => {
   beforeEach(() => {
     writes.length = 0
     const s = store.useArchiveStore()
-    s.archives.value = archives.map((a) => ({ ...a }))
+    // 夹具只给自动保存关心的字段（sittingDeg / inputHash / lastEvaluation），
+    // 其余状态字段不影响本契约，赋值处按 store 类型收窄。
+    s.archives.value = archives.map((a) => ({ ...a })) as typeof s.archives.value
     s.currentId.value = ''
     s.errorMessage.value = ''
   })
@@ -43,7 +51,7 @@ describe('档案自动保存', () => {
 
   it('自动保存后 lastEvaluation 保持原样', async () => {
     const s = store.useArchiveStore()
-    s.archives.value = archives.map((a) => ({ ...a }))
+    s.archives.value = archives.map((a) => ({ ...a })) as typeof s.archives.value
     s.currentId.value = 'a1'
     const before = (s.archives.value[0] as { lastEvaluation: unknown }).lastEvaluation
     await s.autosave({ sittingDeg: 123 } as never)
@@ -54,7 +62,7 @@ describe('档案自动保存', () => {
 
   it('自动保存会更新 inputHash 与输入状态', async () => {
     const s = store.useArchiveStore()
-    s.archives.value = archives.map((a) => ({ ...a }))
+    s.archives.value = archives.map((a) => ({ ...a })) as typeof s.archives.value
     s.currentId.value = 'a1'
     const next = createState()
     next.sittingDeg = 123

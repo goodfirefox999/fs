@@ -115,14 +115,6 @@ onUnload(() => {
   if (runTimer) clearTimeout(runTimer)
 })
 
-function addDays(ymd: string, offset: number): string {
-  const date = new Date(`${ymd}T00:00:00`)
-  date.setDate(date.getDate() + offset)
-  const month = `${date.getMonth() + 1}`.padStart(2, '0')
-  const day = `${date.getDate()}`.padStart(2, '0')
-  return `${date.getFullYear()}-${month}-${day}`
-}
-
 function execute() {
   if (!archive.value) return
   if (running.value) {

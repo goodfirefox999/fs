@@ -136,8 +136,10 @@ function onDate(target: { date: string }, event: { detail: { value: string } }) 
   target.date = String(event.detail.value)
 }
 
-function onUnknown(target: { unknown: boolean }, event: { detail: { value: boolean } }) {
-  target.unknown = Boolean(event.detail.value)
+function onUnknown(target: { unknown: boolean }, event: Event) {
+  // uni 的 switch change 在模板里推的是原生 Event，类型上不是 { detail }——这里收窄。
+  const detail = (event as unknown as { detail?: { value?: boolean } }).detail
+  target.unknown = Boolean(detail?.value)
 }
 
 function setGender(member: MemberForm, gender: Gender) {
@@ -173,8 +175,9 @@ function applyFacing() {
   draft.setCompass({
     facingDeg: normalizeDeg(value),
     inputMethod: 'MANUAL_DEG',
-    stability: 100,
-    uncertainty: 0.5,
+    // 手动输入没有采样过程：稳定度记 0（旧实现写满值，报告里会显示「罗盘稳定性」为满分）。
+    stability: 0,
+    uncertainty: 1,
     confirmed: true,
   })
   manualFacing.value = normalizeDeg(value).toFixed(1)
@@ -272,8 +275,11 @@ function submit() {
                 leftRight: terrain.leftRight,
                 waterFlow: terrain.waterFlow.trim() || undefined,
                 notes: terrain.notes.trim() || undefined,
-                incomingDragon: terrain.incomingDragon || undefined,
               },
+              // 入首龙是 YinData 的字段，不是 YinTerrain 的字段。
+              // 旧实现把它写进 terrain，导致 archive.yin.incomingDragon 恒为 undefined，
+              // 正五行补龙永远走 dataGap 分支——用户在向导里选的入首龙从不参与判定。
+              incomingDragon: terrain.incomingDragon || undefined,
             }
           : undefined,
     })

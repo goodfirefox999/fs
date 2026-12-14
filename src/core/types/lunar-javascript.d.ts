@@ -40,6 +40,7 @@ declare module 'lunar-javascript' {
     getYearInGanZhiExact(): string
     getYearInGanZhiByLiChun(): string
     getYearShengXiaoExact(): string
+    getMonthInGanZhi(): string
     getMonthInGanZhiExact(): string
     getMonthZhiExact(): string
     getDayInGanZhi(): string

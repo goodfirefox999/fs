@@ -5,7 +5,8 @@
  * 迟早会出现「同一份材料两种字号」的尴尬。
  */
 
-import type { Tendency } from '@core/zeri/types'
+import type { EvidenceLevel, Tendency } from '@core/zeri/types'
+import { EVIDENCE_LABELS, EVIDENCE_MARKS } from '@core/zeri/types'
 
 export const TENDENCY_LABEL: Record<Tendency, string> = {
   favorable: '偏合',
@@ -49,8 +50,16 @@ export function tendencySummary(schools: Array<{ tendency: Tendency }>): string 
   return parts.join(' · ')
 }
 
-export const REPORT_CSS = `
-  @page {
+/**
+ * 证据等级徽标：报告里每条规则都必须带，
+ * 不能让读者把「通行口径」当成「原文已核对」。
+ */
+export function evidenceTag(level: EvidenceLevel | undefined): string {
+  const key: EvidenceLevel = level ?? 'common'
+  return `<span class="tag evidence evidence-${key}" title="${escapeHtml(EVIDENCE_LABELS[key])}">${EVIDENCE_MARKS[key]} · ${escapeHtml(EVIDENCE_LABELS[key])}</span>`
+}
+
+export const REPORT_CSS = `  @page {
     size: A4;
     margin: 18mm 16mm;
     /* CSS Paged Media 的页脚页码：WeasyPrint / Prince 等引擎支持；
@@ -89,6 +98,13 @@ export const REPORT_CSS = `
   .verdict.bad { border-left-color: #a8442a; background: rgba(168,68,42,.08); }
   .tag { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 999px; border: 1px solid rgba(43,38,32,.2); font-size: 10px; color: #5e5548; }
   .tag.warn { color: #b08a4f; border-color: #b08a4f; }
+  /* 证据等级徽标：读者必须能一眼看出这条规则是「原文已核对」还是「通行口径」。 */
+  .tag.evidence { margin-left: 0; white-space: nowrap; }
+  .tag.evidence-verified { color: #2d5a4a; border-color: #2d5a4a; background: rgba(45,90,74,.08); }
+  .tag.evidence-computed { color: #2d5a4a; border-color: rgba(45,90,74,.5); }
+  .tag.evidence-common { color: #8a7f70; border-color: rgba(43,38,32,.25); }
+  .tag.evidence-school { color: #b08a4f; border-color: #b08a4f; background: rgba(160,128,72,.08); }
+  .tag.evidence-removed { color: #8e3b2f; border-color: #8e3b2f; }
   .school { margin-bottom: 14px; break-inside: avoid; }
   .school-head { display: flex; align-items: center; gap: 4px; }
   ul { margin: 4px 0; padding-left: 18px; }

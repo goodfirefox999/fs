@@ -37,7 +37,8 @@ function baseDashaInput(patch: Partial<DashaInput> = {}): DashaInput {
     lunarDay: 20,
     warnOnly: [],
     ...patch,
-  }
+    // Partial 展开后必填项会变成 T | undefined，这里按契约收窄。
+  } as DashaInput
 }
 
 describe('三合禄马贵人表', () => {
@@ -121,8 +122,11 @@ describe('金神七煞与吉星不可覆盖前置层', () => {
           ruleId: 'D3_JIN_SHEN_QI_SHA',
           name: '金神七煞',
           reason: '天金神',
+          negotiable: false,
           appliesToCategory: true,
+          family: 'GENERAL',
           source: { id: 'x', title: '《钦定协纪辨方书》卷三引《堪舆经》' },
+          evidence: 'common',
           verification: 'unverified',
           needsHumanReview: true,
         },
@@ -165,6 +169,7 @@ describe('仲裁层冲突显式化', () => {
           scoreDelta: tendency === 'favorable' ? 3 : -3,
           reasons: [],
           source: { id: ruleId, title: '测试' },
+          evidence: 'common',
           verification: 'unverified',
           needsHumanReview: true,
         },

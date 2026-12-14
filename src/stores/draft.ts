@@ -20,8 +20,10 @@ export interface CompassDraft {
 const initialCompass: CompassDraft = {
   facingDeg: 180,
   inputMethod: 'MANUAL_DEG',
-  stability: 100,
-  uncertainty: 0.5,
+  // 初始值是「还没测」：没有采样就没有稳定度可言，也没有任何线度精度。
+  // 旧实现把稳定度写成满值，会让未测量的读数在报告里显示为满分稳定。
+  stability: 0,
+  uncertainty: 1,
   northType: 'MAGNETIC',
   declination: 0,
   city: '',

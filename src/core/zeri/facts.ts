@@ -153,7 +153,10 @@ export function buildFacts(date: string, hourBranch: string | null = null): DayF
   const dayGanZhi = lunar.getDayInGanZhi()
   const hourGanZhi = hourBranch ? hourPillarOf(dayGanZhi[0], hourBranch) : null
   const term = lunar.getJieQi()
-  const monthPillarGanZhi = lunar.getMonthInGanZhiExact()
+  // 月柱必须与 monthBranchForDate 的「交节当日即换月」同口径。
+  // lunar 的 getMonthInGanZhiExact() 按交节**时刻**切换，与本项目口径在每个交节日都不同
+  // （实测 2026–2030 共 60 天不一致），会让三合/正五行/斗首用旧月柱而建除/月破/三煞用新月支。
+  const monthPillarGanZhi = lunar.getMonthInGanZhi()
 
   return {
     date,

@@ -164,7 +164,7 @@ function draw() {
     const lockRad = toRad(props.lockedDeg - 90)
     ctx.setStrokeStyle('rgba(160, 128, 72, 0.5)')
     ctx.setLineWidth(2)
-    ctx.setLineDash([4, 4])
+    ctx.setLineDash([4, 4], 0)
     ctx.beginPath()
     ctx.moveTo(
       cx - Math.cos(lockRad) * (r1 - 12),
@@ -175,7 +175,7 @@ function draw() {
       cy + Math.sin(lockRad) * (r1 - 12)
     )
     ctx.stroke()
-    ctx.setLineDash([])
+    ctx.setLineDash([], 0)
   }
 
   // ── 指南针（天池针） ──

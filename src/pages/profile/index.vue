@@ -2,17 +2,15 @@
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { CITY_DECLINATIONS, nearestCity } from '@/core/engines/compassMath'
-import { callCloudFunction } from '@/services/cloud'
+import { RULE_PACK_VERSION } from '@/core/zeri/version'
+import { STORAGE_KEYS, readStorage, writeStorage } from '@/services/storage'
 import { useAppStore } from '@/stores/app'
 import { useArchiveStore } from '@/stores/archive'
 import { useDraftStore } from '@/stores/draft'
-import { formatTimestamp } from '@/utils/display'
 
 const appStore = useAppStore()
 const archiveStore = useArchiveStore()
 const draft = useDraftStore()
-
-const isDevPreview = import.meta.env.DEV
 
 const cityNames = CITY_DECLINATIONS.map((item) => item.city)
 const selectedCityIndex = computed(() =>
@@ -33,17 +31,15 @@ const contentState = computed(() => {
   return '尚未加载内容包'
 })
 
-const unlockedList = computed(() =>
-  appStore.unlockedIds.map((id) => ({
-    id,
-    archive: archiveStore.getById(id),
-  }))
-)
+interface FeedbackEntry {
+  content: string
+  contact: string
+  createdAt: number
+}
 
 onShow(() => {
-  const target = appStore.unlockedIds[0]
-  if (target && !appStore.content && !appStore.contentLoading) {
-    void appStore.loadContent(target)
+  if (!appStore.content && !appStore.contentLoading) {
+    void appStore.loadContent('')
   }
 })
 
@@ -60,17 +56,14 @@ async function submitFeedback() {
   }
   feedbackSending.value = true
   try {
-    await callCloudFunction('feedback', {
-      content,
-      contact: feedbackContact.value.trim(),
-      category: 'APP',
-    })
+    // 本地模式：反馈只存在本机，不上传云端（没有可用的服务端，也不该把联系方式发出去）。
+    const list = readStorage<FeedbackEntry[]>(STORAGE_KEYS.feedback, [])
+    const next = [...list, { content, contact: feedbackContact.value.trim(), createdAt: Date.now() }]
+    const ok = writeStorage(STORAGE_KEYS.feedback, next)
     feedbackText.value = ''
     feedbackContact.value = ''
-    uni.showToast({ title: '反馈已提交，感谢', icon: 'none' })
-  } catch (error) {
     uni.showToast({
-      title: error instanceof Error ? error.message : '提交失败，请稍后再试',
+      title: ok ? '已保存到本机' : '保存失败',
       icon: 'none',
     })
   } finally {
@@ -87,7 +80,7 @@ function pickCity(event: { detail: { value: number | string } }) {
 }
 
 function autoCity() {
-  // #ifdef MP-WEIXIN
+  // 不再限定微信小程序：H5 / 桌面 WebView 同样走浏览器定位。
   uni.getLocation({
     type: 'wgs84',
     success: (result) => {
@@ -100,10 +93,6 @@ function autoCity() {
       uni.showToast({ title: '定位未授权，可手动选择城市', icon: 'none' })
     },
   })
-  // #endif
-  // #ifndef MP-WEIXIN
-  uni.showToast({ title: '请在微信小程序中使用定位', icon: 'none' })
-  // #endif
 }
 
 function setNorth(type: 'MAGNETIC' | 'TRUE') {
@@ -118,8 +107,9 @@ function setDeclination(value: string) {
   draft.setCompass({ declination: dec })
 }
 
-function onDeclinationBlur(event: { detail: { value: string } }) {
-  setDeclination(String(event.detail.value ?? ''))
+function onDeclinationBlur(event: Event) {
+  const detail = (event as unknown as { detail?: { value?: string } }).detail
+  setDeclination(String(detail?.value ?? ''))
 }
 
 async function refreshContent() {
@@ -160,7 +150,7 @@ function clearArchives() {
 function clearAll() {
   uni.showModal({
     title: '清空本地数据',
-    content: '将删除档案、权益缓存与个性化设置；云端购买记录不会随本机数据删除。',
+    content: '将删除本机档案、意见反馈与个性化设置，且不可恢复。',
     confirmText: '全部清空',
     confirmColor: '#8E3B2F',
     success: (result) => {
@@ -168,19 +158,10 @@ function clearAll() {
       appStore.clearLocal()
       archiveStore.clear()
       draft.reset()
+      uni.removeStorageSync(STORAGE_KEYS.feedback)
       uni.showToast({ title: '已清空本地数据', icon: 'none' })
     },
   })
-}
-
-function grantDev() {
-  appStore.grantEntitlement('__dev_all__')
-  uni.showToast({ title: '已开启本地内容预览', icon: 'none' })
-}
-
-function resetDev() {
-  appStore.resetEntitlements()
-  uni.showToast({ title: '已重置权益缓存', icon: 'none' })
 }
 </script>
 
@@ -190,7 +171,7 @@ function resetDev() {
       <view class="page-head">
         <text class="eyebrow">PROFILE</text>
         <text class="head-title serif">我的</text>
-        <text class="head-sub">设置、权益与数据管理。</text>
+        <text class="head-sub">设置与数据管理。</text>
       </view>
 
       <view class="card summary-card">
@@ -200,8 +181,8 @@ function resetDev() {
         </view>
         <view class="summary-line" />
         <view class="summary-item">
-          <text class="summary-num serif">{{ appStore.unlockedIds.length }}</text>
-          <text class="summary-label">已解锁报告</text>
+          <text class="summary-num serif summary-version">{{ RULE_PACK_VERSION }}</text>
+          <text class="summary-label">规则包版本</text>
         </view>
         <view class="summary-line" />
         <view class="summary-item">
@@ -263,7 +244,7 @@ function resetDev() {
         <button class="btn btn-ghost btn-sm locate" @click="autoCity">按当前位置推荐城市</button>
       </view>
 
-      <view class="section-label">内容与权益</view>
+      <view class="section-label">内容包</view>
       <view class="card">
         <view class="row-between">
           <view class="setting-main">
@@ -275,23 +256,9 @@ function resetDev() {
           </button>
         </view>
         <view class="divider" />
-        <view v-if="unlockedList.length" class="unlock-list">
-          <view
-            v-for="item in unlockedList"
-            :key="item.id"
-            class="unlock-item"
-            @click="item.archive ? openReport(item.archive.id) : null"
-          >
-            <view class="unlock-main">
-              <text class="unlock-title">{{ item.archive?.title || '已删除的档案' }}</text>
-              <text class="unlock-meta tiny muted">
-                {{ item.archive ? `更新于 ${formatTimestamp(item.archive.updatedAt)}` : item.id }}
-              </text>
-            </view>
-            <text class="chip jade">已解锁</text>
-          </view>
-        </view>
-        <text v-else class="hint">尚未解锁完整分析。每份档案可单独解锁，不自动续费。</text>
+        <text class="hint">
+          本地模式：完整分析内容随程序分发，离线可用，无需解锁；每条结论旁标注证据等级（核 / 算 / 通 / 派），请勿把「通」「派」当作已确认的定论。
+        </text>
       </view>
 
       <view class="section-label">数据与支持</view>
@@ -325,23 +292,10 @@ function resetDev() {
           placeholder="联系方式（选填）"
         />
         <button class="btn btn-primary feedback-submit" :disabled="feedbackSending" @click="submitFeedback">
-          {{ feedbackSending ? '提交中…' : '提交反馈' }}
+          {{ feedbackSending ? '保存中…' : '保存到本机' }}
         </button>
-        <text class="hint">反馈会附带当前微信身份，仅用于问题排查。</text>
+        <text class="hint">本地模式：反馈只保存在本机，不会上传，联系方式也不会发出。</text>
       </view>
-
-      <!-- #ifdef H5 -->
-      <view v-if="isDevPreview" class="dev-card">
-        <text class="dev-title">开发预览（仅 H5 本地开发可见）</text>
-        <text class="dev-desc">
-          用于在浏览器中检查完整内容与报告排版，不会出现在小程序正式版本中。
-        </text>
-        <view class="row">
-          <button class="btn btn-ghost btn-sm" @click="grantDev">开启内容预览</button>
-          <button class="btn btn-ghost btn-sm" @click="resetDev">重置权益缓存</button>
-        </view>
-      </view>
-      <!-- #endif -->
 
       <view class="version">
         <text>居境罗盘 · 传统人居环境方位参考工具</text>
@@ -396,6 +350,11 @@ function resetDev() {
   font-size: 46rpx;
   line-height: 1.2;
 }
+.summary-num.summary-version {
+  font-size: 22rpx;
+  letter-spacing: 0.04em;
+}
+
 .summary-label {
   color: var(--ink-3);
   font-size: 21rpx;

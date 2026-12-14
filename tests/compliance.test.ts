@@ -12,7 +12,8 @@ const ABSOLUTE = [
 
 const bundle = JSON.parse(
   fs.readFileSync(
-    path.resolve(process.cwd(), 'cloudfunctions/getReportContent/content/shuangxing.json'),
+    // 客户端随包分发的规范位置（本地模式读取这里）
+    path.resolve(process.cwd(), 'src/core/data/shuangxing.json'),
     'utf8'
   )
 ) as ContentBundle

@@ -1,91 +1,48 @@
 import type { ContentBundle } from '@/core/types'
+import localContent from '@/core/data/shuangxing.json'
 
-let initialized = false
+/**
+ * 本地运行模式（2026-12-14 起）。
+ *
+ * 产品定位调整为「本地应用」：不再做微信小程序，因此
+ *   - 完整分析内容随客户端打包（src/core/data/shuangxing.json），不再走云函数；
+ *   - 不再有付费解锁与权益校验；
+ *   - 埋点与登录等云端调用全部停用。
+ * cloudfunctions/ 目录保留但不再被客户端调用；若将来重新上架小程序，
+ * 需要恢复这里的云端分支与支付/权益校验（见 git 历史）。
+ */
+
+/** 完整分析内容：随包分发，离线可用。 */
+export function localContentBundle(): ContentBundle {
+  return localContent as unknown as ContentBundle
+}
 
 export function initCloud(): void {
-  // #ifdef MP-WEIXIN
-  if (initialized) return
-  try {
-    if (typeof wx !== 'undefined' && wx.cloud) {
-      wx.cloud.init({
-        env: import.meta.env.VITE_CLOUD_ENV || undefined,
-        traceUser: true,
-      })
-      initialized = true
-    }
-  } catch {
-    initialized = false
-  }
-  // #endif
+  // 本地模式：无需初始化云开发。
 }
 
 export async function callCloudFunction<T>(
   name: string,
-  data: Record<string, unknown> = {}
+  data: Record<string, unknown> = {},
 ): Promise<T> {
-  // #ifdef MP-WEIXIN
-  initCloud()
-  if (typeof wx === 'undefined' || !wx.cloud) {
-    throw new Error('云开发未初始化，请检查小程序云环境配置')
-  }
-  const response = await wx.cloud.callFunction({ name, data })
-  const payload = response.result as
-    | { ok?: boolean; data?: T; message?: string }
-    | T
-    | undefined
-  if (payload && typeof payload === 'object' && 'ok' in payload) {
-    const envelope = payload as { ok?: boolean; data?: T; message?: string }
-    if (envelope.ok === false) {
-      throw new Error(envelope.message || '云端返回失败')
-    }
-    return (envelope.data ?? (payload as T)) as T
-  }
-  return payload as T
-  // #endif
-  // #ifndef MP-WEIXIN
   void name
   void data
-  throw new Error('云端功能请在微信小程序中使用')
-  // #endif
+  throw new Error('本地模式不调用云函数')
 }
 
 export async function fetchContent(archiveId: string): Promise<ContentBundle> {
-  // #ifdef H5
-  if (import.meta.env.DEV) {
-    void archiveId
-    const response = await fetch('/api/content')
-    if (!response.ok) throw new Error(`内容接口返回 ${response.status}`)
-    return (await response.json()) as ContentBundle
-  }
-  // #endif
-  return callCloudFunction<ContentBundle>('getReportContent', { archiveId })
+  void archiveId
+  return localContentBundle()
 }
 
+/** 本地模式：全部档案均为完整分析，无付费墙。 */
 export async function checkEntitlement(archiveId: string): Promise<boolean> {
-  // #ifdef MP-WEIXIN
-  try {
-    const result = await callCloudFunction<{ unlocked: boolean }>('getEntitlement', {
-      archiveId,
-    })
-    return Boolean(result.unlocked)
-  } catch {
-    return false
-  }
-  // #endif
-  // #ifndef MP-WEIXIN
   void archiveId
-  return false
-  // #endif
+  return true
 }
 
 export function trackEvent(event: string, props: Record<string, unknown> = {}): void {
-  // #ifdef MP-WEIXIN
-  void callCloudFunction('track', { event, props }).catch(() => {
-    // 统计失败不影响主流程
-  })
-  // #endif
-  // #ifndef MP-WEIXIN
   void event
   void props
-  // #endif
+  // 本地模式不做埋点。
 }

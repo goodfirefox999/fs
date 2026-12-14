@@ -62,6 +62,10 @@ export function stabilityTone(stability: number): string {
   return 'accent'
 }
 
+// 读数可信度的单一实现在 core（判断链等引擎也要用），这里只做转出，避免两处漂移。
+export { readingConfidence } from '@/core/utils/reading'
+export type { ReadingConfidence } from '@/core/utils/reading'
+
 export function verdictTone(verdict: string): string {
   if (verdict === 'SUITABLE') return 'info'
   if (verdict === 'ADJUST') return 'caution'
@@ -69,9 +73,14 @@ export function verdictTone(verdict: string): string {
   return ''
 }
 
+/**
+ * 风险等级文案：与报告页的「需要注意」三档统一（需重点留意 / 需留意 / 平稳参考）。
+ * 旧版两套并存（宫位用「需重点安排 / 适度留意 / 平稳参考」，提示用「需回避 / 需留意 / 提示」），
+ * 同一个风险在两处叫法不同，读者会以为是两件事。
+ */
 export function riskLabel(risk: string): string {
-  if (risk === 'active') return '需重点安排'
-  if (risk === 'attention') return '适度留意'
+  if (risk === 'active') return '需重点留意'
+  if (risk === 'attention') return '需留意'
   return '平稳参考'
 }
 

@@ -22,6 +22,7 @@ function scan(): ZeRiResult {
     category: 'YANG_DONGTU',
     mountShan: META.mountShan,
     eventYear: 2026,
+    familyBirths: [],
     maxResults: 20,
   })
 }

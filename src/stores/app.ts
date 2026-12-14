@@ -36,8 +36,16 @@ export const useAppStore = defineStore('app', {
     },
   },
   actions: {
+    /**
+     * 本地模式：所有档案都是完整分析。
+     *
+     * 旧实现读本地缓存的权益表，且只有「本地未解锁」时才去云端校验——这条链路
+     * 既可被改写本地存储绕过，也让桌面端永远停在「预览模式」（checkEntitlement 在
+     * 非微信端恒 false）。现在内容随包分发（services/cloud.ts），不再需要权益概念。
+     */
     isUnlocked(archiveId: string): boolean {
-      return Boolean(this.entitlements[archiveId] || this.entitlements.__dev_all__)
+      void archiveId
+      return true
     },
     grantEntitlement(archiveId: string): void {
       this.entitlements = { ...this.entitlements, [archiveId]: true }
@@ -53,11 +61,6 @@ export const useAppStore = defineStore('app', {
     },
     async loadContent(archiveId: string, force = false): Promise<ContentBundle | null> {
       if (this.content && !force) return this.content
-      if (this.contentLoading) return this.content
-      if (!archiveId) {
-        this.contentError = '请先解锁一份完整分析'
-        return null
-      }
       this.contentLoading = true
       this.contentError = ''
       try {

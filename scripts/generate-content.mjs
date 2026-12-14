@@ -3,7 +3,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const outDir = path.join(root, 'cloudfunctions/getReportContent/content')
+// 客户端随包分发的规范位置（本地模式读取这里）；云函数目录为小程序时代的遗留副本。
+const outDir = path.join(root, 'src/core/data')
+const legacyOutDir = path.join(root, 'cloudfunctions/getReportContent/content')
 
 const STARS = {
   1: {
@@ -163,4 +165,7 @@ if (entries.length !== 81) throw new Error(`双星组合数量错误: ${entries.
 
 fs.mkdirSync(outDir, { recursive: true })
 fs.writeFileSync(path.join(outDir, 'shuangxing.json'), payload, 'utf8')
-console.log(`generated ${entries.length} combos -> ${path.relative(root, outDir)}/shuangxing.json`)
+// 小程序云函数副本：当前本地模式不再调用，保留仅为将来若重新上架时不必重跑生成器。
+fs.mkdirSync(legacyOutDir, { recursive: true })
+fs.writeFileSync(path.join(legacyOutDir, 'shuangxing.json'), payload, 'utf8')
+console.log(`generated ${entries.length} combos -> ${path.relative(root, outDir)}/shuangxing.json (+ 云函数副本)`)

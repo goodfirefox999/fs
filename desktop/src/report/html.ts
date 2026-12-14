@@ -10,7 +10,7 @@
 import type { DayEvaluation } from '@core/zeri/evaluate'
 import { STANCE_LABELS, partitionDasha } from '@core/zeri/dasha'
 import { RULE_PACK_VERSION } from '@core/zeri/version'
-import { CONSENSUS_LABEL, PRINT_HINT, REPORT_CSS, TENDENCY_LABEL, escapeHtml, renderAttribution } from './shared'
+import { CONSENSUS_LABEL, PRINT_HINT, REPORT_CSS, TENDENCY_LABEL, escapeHtml, evidenceTag, renderAttribution } from './shared'
 
 export interface ReportMeta {
   generatedAt: string
@@ -53,6 +53,7 @@ export function renderReportHtml(evaluation: DayEvaluation, meta: ReportMeta): s
           <td>${escapeHtml(hit.reason)}</td>
           <td>${hit.stance ? escapeHtml(STANCE_LABELS[hit.stance]) : '—'}</td>
           <td class="muted">${escapeHtml(hit.source.title)}</td>
+          <td>${evidenceTag(hit.evidence)}</td>
         </tr>`,
       )
       .join('')
@@ -60,7 +61,7 @@ export function renderReportHtml(evaluation: DayEvaluation, meta: ReportMeta): s
     <h3>${escapeHtml(title)}<span class="count">${rows.length} 条</span></h3>
     ${note ? `<p class="note">${escapeHtml(note)}</p>` : ''}
     <table class="grid">
-      <thead><tr><th>名称</th><th>说明</th><th>出处立场</th><th>出处</th></tr></thead>
+      <thead><tr><th>名称</th><th>说明</th><th>出处立场</th><th>出处</th><th>证据等级</th></tr></thead>
       <tbody>${body}</tbody>
     </table>`
   }
@@ -77,7 +78,7 @@ export function renderReportHtml(evaluation: DayEvaluation, meta: ReportMeta): s
         </div>
         ${school.partialReason ? `<p class="note">${escapeHtml(school.partialReason)}</p>` : ''}
         <table class="grid">
-          <thead><tr><th>规则</th><th>判定</th><th>分值</th><th>依据</th></tr></thead>
+          <thead><tr><th>规则</th><th>判定</th><th>分值</th><th>依据</th><th>证据等级</th></tr></thead>
           <tbody>
             ${school.subRules
               .map(
@@ -87,6 +88,7 @@ export function renderReportHtml(evaluation: DayEvaluation, meta: ReportMeta): s
                 <td class="serif">${escapeHtml(rule.verdict ?? '—')}</td>
                 <td>${rule.scoreDelta > 0 ? '+' : ''}${rule.scoreDelta}</td>
                 <td class="muted">${escapeHtml(rule.reasons.join('；') || rule.dataGap || '—')}</td>
+                <td>${evidenceTag(rule.evidence)}</td>
               </tr>`,
               )
               .join('')}
@@ -161,7 +163,8 @@ export function renderReportHtml(evaluation: DayEvaluation, meta: ReportMeta): s
     <li>本报告为传统规则整理与复核工具输出，<strong>不构成工程安全、结构鉴定、医疗、法律或规划意见</strong>。</li>
     <li>不承诺准确率，不提供「化解」建议；涉及施工、地质、消防与纪念地事项，须由专业人士现场复核。</li>
     <li>各派结论并列呈现，不做跨派合并；流派分歧与需人工复核项均已原样保留。</li>
-    <li>所有规则当前均为待人工核对状态（verification_status = unverified），出处以报告所列为准。</li>
+    <li>每条规则都标了<strong>证据等级</strong>：<strong>核</strong>＝原文已核对（人工逐字核对并签名）、<strong>算</strong>＝已计算验证（与独立数据源逐项对拍一致）、<strong>通</strong>＝公认出处但原文未核对、<strong>派</strong>＝流派口径（无单一经典出处或各派不一）。<strong>当前没有任何一条达到「核」或「算」</strong>——凡标「通」「派」者，请勿当作已确认的定论。</li>
+    <li>「分值」是本项目的筛选启发式（规则命中计数），不是古法，也不代表优劣。</li>
   </ul>
 
   ${renderAttribution(meta.attribution)}

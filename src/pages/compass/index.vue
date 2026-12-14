@@ -84,7 +84,6 @@ onLoad((query) => {
       uncertainty: reading.uncertainty,
       northType: reading.northType,
       declination: reading.declination,
-      city: reading.city ?? '',
       confirmed: true,
     })
   }
@@ -113,46 +112,51 @@ function pushSample(value: number) {
   manualValue.value = result.smoothDeg.toFixed(1)
 }
 
-// #ifdef MP-WEIXIN
-function handleCompass(result: { direction: number }) {
-  pushSample(result.direction)
-}
-
-function startSensor() {
-  if (sampling.value) return
-  sensorError.value = ''
-  uni.startCompass({
-    success: () => {
-      sampling.value = true
-      uni.onCompassChange(handleCompass)
-    },
-    fail: () => {
-      sampling.value = false
-      sensorError.value = '当前设备未提供方向传感器，请使用手动输入。'
-    },
-  })
-}
-
-function stopSensor() {
-  if (sampling.value) {
-    uni.stopCompass({})
-    uni.offCompassChange(handleCompass)
-  }
-  sampling.value = false
-}
-// #endif
-
-// #ifdef H5
+/**
+ * 方向传感器：按运行时平台分支，而不是用 `#ifdef` 各写一份同名函数。
+ *
+ * 旧实现用条件编译在同一个文件里定义了两份 startSensor / stopSensor，
+ * 编译期看是「重复实现」，全量类型检查因此长期红着（TS2393），
+ * 也就没人再跑它——结果是页面层的真实缺陷（P0 级）一直没被发现。
+ * 运行时分支对三端都成立，代价只是把另一端的少量代码打进包体。
+ */
 type CompassHeadingEvent = DeviceOrientationEvent & { webkitCompassHeading?: number }
 let h5Handler: ((event: Event) => void) | null = null
+let mpHandler: ((result: { direction: number }) => void) | null = null
+
+function hasWeixinCompass(): boolean {
+  // wx.startCompass 不在当前 @dcloudio/types 的 WxApi 声明里（旧代码用 uni.startCompass），
+  // 这里按运行时能力探测，类型上收窄成结构化对象。
+  const api = (typeof wx !== 'undefined' ? wx : undefined) as
+    | { startCompass?: unknown }
+    | undefined
+  return typeof api?.startCompass === 'function'
+}
 
 function startSensor() {
   if (sampling.value) return
   sensorError.value = ''
-  if (typeof window === 'undefined' || typeof DeviceOrientationEvent === 'undefined') {
-    sensorError.value = '当前浏览器未提供方向传感器，请使用手动输入。'
+
+  if (hasWeixinCompass()) {
+    mpHandler = (result: { direction: number }) => pushSample(result.direction)
+    uni.startCompass({
+      success: () => {
+        sampling.value = true
+        if (mpHandler) uni.onCompassChange(mpHandler)
+      },
+      fail: () => {
+        sampling.value = false
+        sensorError.value = '当前设备未提供方向传感器，请使用手动输入。'
+      },
+    })
     return
   }
+
+  if (typeof window === 'undefined' || typeof DeviceOrientationEvent === 'undefined') {
+    sensorError.value = '当前环境未提供方向传感器，请使用手动输入。'
+    return
+  }
+
   const attach = () => {
     h5Handler = (event: Event) => {
       const orientation = event as CompassHeadingEvent
@@ -169,6 +173,7 @@ function startSensor() {
     window.addEventListener('deviceorientation', h5Handler, true)
     sampling.value = true
   }
+
   const requestPermission = (
     DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> }
   ).requestPermission
@@ -187,6 +192,11 @@ function startSensor() {
 }
 
 function stopSensor() {
+  if (mpHandler) {
+    uni.offCompassChange(mpHandler)
+    mpHandler = null
+    if (hasWeixinCompass()) uni.stopCompass({})
+  }
   if (h5Handler) {
     window.removeEventListener('deviceorientationabsolute', h5Handler, true)
     window.removeEventListener('deviceorientation', h5Handler, true)
@@ -194,7 +204,6 @@ function stopSensor() {
   }
   sampling.value = false
 }
-// #endif
 
 function toggleSensor() {
   if (sampling.value) stopSensor()
@@ -210,7 +219,8 @@ function applyManual() {
   stopSensor()
   sampler.reset()
   heading.value = normalizeDeg(value)
-  stability.value = 100
+  // 手动输入没有采样过程，稳定度无意义；用 0 表示「未采样」，由读数方式决定可信度文案。
+  stability.value = 0
   samples.value = 0
   locked.value = true
   inputMethod.value = 'MANUAL_DEG'
@@ -223,7 +233,7 @@ function pickMountain(event: { detail: { value: number | string } }) {
   sampler.reset()
   heading.value = meta.centerDeg
   manualValue.value = meta.centerDeg.toFixed(1)
-  stability.value = 100
+  stability.value = 0
   samples.value = 0
   locked.value = true
   inputMethod.value = 'MANUAL_SHAN'
@@ -240,8 +250,9 @@ function setNorth(type: NorthType) {
   northType.value = type
 }
 
-function onDeclinationBlur(event: { detail: { value: string } }) {
-  const value = Number(event.detail.value)
+function onDeclinationBlur(event: Event) {
+  const detail = (event as unknown as { detail?: { value?: string } }).detail
+  const value = Number(detail?.value)
   if (Number.isFinite(value)) declination.value = value
 }
 
@@ -251,7 +262,8 @@ function save(openWizard = false) {
     return
   }
   stopSensor()
-  const effectiveStability = inputMethod.value === 'SENSOR' ? stability.value : 100
+  // 稳定度只属于采样；手动输入一律记 0，避免报告把「没测过」显示成满值。
+  const effectiveStability = inputMethod.value === 'SENSOR' ? stability.value : 0
   draft.setCompass({
     facingDeg: normalizeDeg(heading.value),
     inputMethod: inputMethod.value,
@@ -259,7 +271,9 @@ function save(openWizard = false) {
     uncertainty:
       inputMethod.value === 'SENSOR'
         ? Number(Math.max(0.5, (100 - effectiveStability) / 10).toFixed(1))
-        : 0.5,
+        : inputMethod.value === 'MANUAL_SHAN'
+          ? 7.5 // 只知道山名：实际线度可能偏离山中心半个山宽
+          : 1, // 手动输入度数：误差取决于测量方式
     northType: northType.value,
     declination: declination.value,
     city: city.value,
@@ -325,22 +339,33 @@ function save(openWizard = false) {
           </view>
         </view>
 
-        <!-- 稳定性 -->
+        <!-- 读数可信度：只有采样才有稳定度；手动输入按输入方式说明能支撑到什么精度 -->
         <view class="stability">
           <view class="stability-row">
             <text class="stability-label">{{ sensorLabel }}</text>
-            <text class="stability-value" :class="{ good: stability >= 92, mid: stability >= 85 && stability < 92 }">
+            <text
+              v-if="inputMethod === 'SENSOR'"
+              class="stability-value"
+              :class="{ good: stability >= 92, mid: stability >= 85 && stability < 92 }"
+            >
               {{ Math.round(stability) }}%
             </text>
+            <text v-else class="stability-value manual">未采样</text>
           </view>
-          <view class="stability-track">
+          <view v-if="inputMethod === 'SENSOR'" class="stability-track">
             <view
               class="stability-fill"
               :class="{ good: stability >= 92, mid: stability >= 85 && stability < 92 }"
               :style="{ width: Math.max(2, Math.min(100, stability)) + '%' }"
             />
           </view>
-          <text v-if="Math.abs(offset) > 4.5" class="hint warn stability-hint">
+          <text v-if="inputMethod === 'MANUAL_SHAN'" class="hint warn stability-hint">
+            按山名选取：只知道属于{{ current.name }}山，实际线度可能偏离山中心 ±7.5°，本档案不参与分金、兼向与替卦判断。
+          </text>
+          <text v-else-if="inputMethod === 'MANUAL_DEG'" class="hint stability-hint">
+            手动输入度数：未经采样，实际误差取决于测量方式；涉及分金、兼向与替卦时建议用罗盘复核。
+          </text>
+          <text v-if="inputMethod === 'SENSOR' && Math.abs(offset) > 4.5" class="hint warn stability-hint">
             偏离{{ current.name }}山中线 {{ Math.abs(offset).toFixed(1) }}°，属于兼向范围，排盘将按替卦处理。
           </text>
         </view>

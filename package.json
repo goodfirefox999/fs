@@ -13,6 +13,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.core.json --noEmit",
+    "typecheck:all": "vue-tsc -p tsconfig.json --noEmit",
     "scan": "node scripts/scan-compliance.mjs",
     "export:zeri-ids": "node scripts/export-zeri-rule-ids.mjs",
     "content": "node scripts/generate-content.mjs",
@@ -22,7 +23,8 @@
     "desktop:dist": "npm run desktop:build && electron-builder --config desktop/electron-builder.yml --mac",
     "desktop:typecheck": "vue-tsc -p tsconfig.desktop.json --noEmit",
     "test:perf": "vitest run --config vitest.perf.config.ts",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "verify": "npm run typecheck:all && npm run test && npm run scan && npm run export:zeri-ids && git diff --exit-code -- ../zeri/core-rule/config/ts_rule_ids.txt"
   },
   "dependencies": {
     "@dcloudio/uni-app": "3.0.0-5030420261029001",

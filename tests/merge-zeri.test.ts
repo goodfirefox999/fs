@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { mergeZeRiResults } from '@core/engines/zeri'
-import type { ZeRiItem, ZeRiRejection, ZeRiResult } from '@core/types'
+import type { ZeRiCategory, ZeRiItem, ZeRiRejection, ZeRiResult } from '@core/types'
 
 function item(solar: string): ZeRiItem {
   // merge 只按 solarDate 排序，其余字段构造最小占位
@@ -61,7 +61,8 @@ const OPTS = {
   displayLimit: 5,
   startDate: '2027-01-01',
   daysCount: 30,
-  category: '修造' as ZeRiCategory,
+  // 故意用非法类别，走 categoryLabel 的兜底分支（未知类别不应崩）。
+  category: '修造' as unknown as ZeRiCategory,
 }
 
 describe('mergeZeRiResults：分片合并语义', () => {

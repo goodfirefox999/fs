@@ -12,10 +12,10 @@ import {
   reportModeLabel,
   verdictLabel,
 } from '@/core/engines/report'
+import { buildChain, type ChainStage, type ReportTab } from '@/core/engines/chain'
+import { readingConfidence } from '@/core/utils/reading'
 import { useArchiveStore } from '@/stores/archive'
 import { useAppStore } from '@/stores/app'
-import { trackEvent, checkEntitlement } from '@/services/cloud'
-import { purchaseReport, waitForEntitlement } from '@/services/purchase'
 import {
   formatTimestamp,
   modeLabel,
@@ -24,7 +24,14 @@ import {
   verdictTone,
 } from '@/utils/display'
 
-type TabKey = 'overview' | 'palaces' | 'insights' | 'bazhai' | 'xianming' | 'zeri'
+/**
+ * 报告页按「形峦 → 理气 → 择日」三段式组织：
+ * 上一段缺输入时，下一段的结论只能作参考——这个依赖关系必须让用户一眼看到，
+ * 所以总览页放一张可点击的判断链卡片，每段开头说明「这一段在判断什么」。
+ *
+ * 旧版是六个并列 tab（总览/九宫/分析/八宅或仙命/择日），看不出先后与依赖；
+ * 且付费墙插在「分析」中间，把 7 个宫位藏起来——现在本地运行，内容随包分发，不再设付费墙。
+ */
 
 const archiveStore = useArchiveStore()
 const appStore = useAppStore()
@@ -33,41 +40,33 @@ const id = ref('')
 const archive = ref<Archive | null>(null)
 const report = ref<Report | null>(null)
 const selectedPalace = ref<PalaceId | null>(null)
-const activeTab = ref<TabKey>('overview')
-const unlocked = ref(false)
-const purchasing = ref(false)
+const activeTab = ref<ReportTab>('overview')
 const loading = ref(true)
 
-let h5DevPreview = false
-let isH5 = false
-// #ifdef H5
-h5DevPreview = import.meta.env.DEV
-isH5 = true
-// #endif
-
-const tabs = computed<Array<{ key: TabKey; label: string }>>(() => {
-  const list: Array<{ key: TabKey; label: string }> = [
-    { key: 'overview', label: '总览' },
-    { key: 'palaces', label: '九宫' },
-    { key: 'insights', label: '分析' },
-  ]
-  if (archive.value?.mode === 'YIN') list.push({ key: 'xianming', label: '仙命' })
-  else list.push({ key: 'bazhai', label: '八宅' })
-  list.push({ key: 'zeri', label: '择日' })
-  return list
-})
+const tabs = computed<Array<{ key: ReportTab; label: string }>>(() => [
+  { key: 'overview', label: '总览' },
+  { key: 'xingluan', label: '形峦' },
+  { key: 'liqi', label: '理气' },
+  { key: 'zeri', label: '择日' },
+])
 
 const pair = computed(() =>
-  archive.value ? sittingFacingText(archive.value.reading.facingDeg) : null
+  archive.value ? sittingFacingText(archive.value.reading.facingDeg) : null,
+)
+const confidence = computed(() =>
+  archive.value ? readingConfidence(archive.value.reading) : null,
+)
+const chain = computed(() =>
+  archive.value && report.value ? buildChain(archive.value, report.value) : null,
 )
 const selectedCell = computed(() =>
-  report.value?.chart.palaces.find((item) => item.palace === selectedPalace.value) ?? null
+  report.value?.chart.palaces.find((item) => item.palace === selectedPalace.value) ?? null,
 )
 const selectedInsight = computed(() =>
-  report.value?.insights.find((item) => item.palace === selectedPalace.value) ?? null
+  report.value?.insights.find((item) => item.palace === selectedPalace.value) ?? null,
 )
 const selectedMeta = computed(() =>
-  selectedPalace.value ? PALACES[selectedPalace.value] : null
+  selectedPalace.value ? PALACES[selectedPalace.value] : null,
 )
 const patternName = computed(() => report.value?.chart.patternLabel ?? '')
 const jianKindLabel = computed(() => {
@@ -76,9 +75,8 @@ const jianKindLabel = computed(() => {
   if (!chart.isJianXiang) return '下卦'
   return chart.tiGuaUsed ? (chart.jianKind === 'CHU_GUA' ? '出卦·替卦' : '替卦') : '兼而不上替'
 })
-const hasFullContent = computed(() => Boolean(appStore.content) || !unlocked.value)
-const unlockLabel = computed(() =>
-  h5DevPreview ? '本地预览解锁' : '¥9.90 解锁本份'
+const currentStage = computed(() =>
+  chain.value?.stages.find((item) => item.tab === activeTab.value) ?? null,
 )
 
 const propertyLabels: Record<string, string> = {
@@ -120,24 +118,18 @@ async function refresh() {
   archive.value = found
   id.value = found.id
   archiveStore.setCurrent(found.id)
-  unlocked.value = appStore.isUnlocked(found.id)
-  if (!unlocked.value) {
-    // #ifdef MP-WEIXIN
-    if (await checkEntitlement(found.id)) {
-      appStore.grantEntitlement(found.id)
-      unlocked.value = true
-    }
-    // #endif
-  }
-  if (unlocked.value && !appStore.content) {
+  // 本地模式：内容随包分发，无需权益校验。
+  if (!appStore.content) {
     await appStore.loadContent(found.id)
   }
   report.value = buildReport(found, {
     contents: appStore.content,
-    unlocked: unlocked.value,
+    unlocked: true,
   })
   if (!selectedPalace.value) {
-    selectedPalace.value = report.value.chart.facing.gong
+    // chart.facing 的字段是 { shan, deg, palace }，没有 gong——旧实现读 .gong 得到 undefined，
+    // 九宫详情卡在用户手动点选前不会渲染。
+    selectedPalace.value = report.value.chart.facing.palace
   }
   loading.value = false
 }
@@ -147,29 +139,12 @@ function selectPalace(palace: PalaceId) {
 }
 
 function openInsight(insight: PalaceInsight) {
-  if (insight.locked) return
   selectedPalace.value = insight.palace
-  activeTab.value = 'palaces'
 }
 
-function starName(num: number) {
-  return STARS[num]?.name ?? String(num)
-}
-
-function starTheme(num: number) {
-  return STARS[num]?.theme ?? ''
-}
-
-function warningClass(level: string) {
-  if (level === 'DANGER') return 'danger'
-  if (level === 'CAUTION') return 'caution'
-  return 'info'
-}
-
-function warningLabel(level: string) {
-  if (level === 'DANGER') return '需回避'
-  if (level === 'CAUTION') return '需留意'
-  return '提示'
+function goStage(stage: ChainStage) {
+  activeTab.value = stage.tab
+  uni.pageScrollTo({ scrollTop: 0, duration: 200 })
 }
 
 function goBack() {
@@ -194,46 +169,49 @@ function openGuide() {
 
 function openCompass() {
   if (!archive.value) return
-  uni.navigateTo({ url: `/pages/compass/index?mode=${archive.value.mode}&id=${archive.value.id}` })
-}
-
-async function unlock() {
-  if (!archive.value || purchasing.value) return
-  purchasing.value = true
-  // #ifdef H5
-  if (h5DevPreview) {
-    appStore.grantEntitlement(archive.value.id)
-    await refresh()
-    purchasing.value = false
-    uni.showToast({ title: '已开启本地内容预览', icon: 'none' })
-    return
-  }
-  // #endif
-  const result = await purchaseReport(archive.value.id)
-  if (!result.ok) {
-    purchasing.value = false
-    uni.showToast({ title: result.message, icon: 'none' })
-    return
-  }
-  const confirmed = await waitForEntitlement(archive.value.id)
-  purchasing.value = false
-  if (confirmed) {
-    appStore.grantEntitlement(archive.value.id)
-    trackEvent('report_unlock', { mode: archive.value.mode, period: archive.value.period })
-    await refresh()
-    uni.showToast({ title: '已解锁完整分析', icon: 'none' })
-  } else {
-    uni.showToast({
-      title: '支付已完成，权益确认中，请稍后重新进入本页',
-      icon: 'none',
-    })
-  }
+  uni.navigateTo({
+    url: `/pages/compass/index?mode=${archive.value.mode}&id=${archive.value.id}`,
+  })
 }
 
 async function retryContent() {
   if (!archive.value) return
   await appStore.loadContent(archive.value.id, true)
   await refresh()
+}
+
+function runStep(action?: string) {
+  if (action === 'compass') openCompass()
+  else if (action === 'zeri') openZeri()
+  else if (action === 'poster') openPoster()
+  else if (action === 'guide') openGuide()
+}
+
+function starName(num: number) {
+  return STARS[num]?.name ?? String(num)
+}
+
+function starTheme(num: number) {
+  return STARS[num]?.theme ?? ''
+}
+
+function warningClass(level: string) {
+  if (level === 'DANGER') return 'danger'
+  if (level === 'CAUTION') return 'caution'
+  return 'info'
+}
+
+function warningLabel(level: string) {
+  // 与宫位风险等级同一套措辞：需重点留意 / 需留意 / 提示
+  if (level === 'DANGER') return '需重点留意'
+  if (level === 'CAUTION') return '需留意'
+  return '提示'
+}
+
+function statusTone(status: string) {
+  if (status === 'ready') return 'jade'
+  if (status === 'partial') return 'gold'
+  return 'accent'
 }
 </script>
 
@@ -246,7 +224,7 @@ async function retryContent() {
       back
     >
       <template #right>
-        <view v-if="archive" class="chip" @click="openPoster">分享图</view>
+        <view v-if="archive" class="chip" @click="openPoster">留档图</view>
       </template>
     </AppHeader>
 
@@ -270,8 +248,8 @@ async function retryContent() {
             </text>
             <text v-if="pair" class="chip">{{ pair.text }}</text>
             <text v-if="pair?.isJianXiang" class="chip gold">兼向</text>
-            <text class="chip" :class="unlocked ? 'jade' : 'gold'">
-              {{ unlocked ? '完整分析' : '预览模式' }}
+            <text v-if="confidence" class="chip" :class="confidence.tone">
+              {{ confidence.label }}
             </text>
           </view>
           <text class="report-sub">
@@ -293,7 +271,50 @@ async function retryContent() {
           </view>
         </scroll-view>
 
+        <!-- ═══ 总览：判断链 + 结论 + 下一步 ═══ -->
         <view v-if="activeTab === 'overview'" class="tab-body">
+          <view v-if="chain" class="card chain-card">
+            <text class="eyebrow">CHAIN</text>
+            <text class="chain-headline serif">{{ chain.headline }}</text>
+            <text class="chain-principle">{{ chain.principle }}</text>
+            <view class="chain-list">
+              <view
+                v-for="stage in chain.stages"
+                :key="stage.id"
+                class="chain-item"
+                @click="goStage(stage)"
+              >
+                <view class="chain-index" :class="statusTone(stage.status)">
+                  <text class="chain-index-num serif">{{ stage.step }}</text>
+                </view>
+                <view class="chain-body">
+                  <view class="chain-row">
+                    <text class="chain-title serif">{{ stage.title }}</text>
+                    <text class="chain-status" :class="statusTone(stage.status)">
+                      {{ stage.statusLabel }}
+                    </text>
+                  </view>
+                  <text class="chain-question">{{ stage.question }}</text>
+                  <text class="chain-summary">{{ stage.summary }}</text>
+                  <text
+                    v-for="(blocker, index) in stage.blockers"
+                    :key="index"
+                    class="chain-blocker"
+                  >
+                    缺：{{ blocker }}
+                  </text>
+                </view>
+                <text class="chain-arrow">›</text>
+              </view>
+            </view>
+          </view>
+
+          <view v-if="confidence && !confidence.supportsLineDegree" class="card confidence-card">
+            <text class="card-title-text">坐向读数未经罗盘采样</text>
+            <text class="hint">{{ confidence.detail }}</text>
+            <button class="btn btn-ghost btn-sm" @click="openCompass">重新定向</button>
+          </view>
+
           <view class="card pattern-card">
             <view class="pattern-head">
               <view>
@@ -329,8 +350,10 @@ async function retryContent() {
                 </text>
               </view>
               <view class="metric">
-                <text class="metric-label">罗盘稳定性</text>
-                <text class="metric-value serif">{{ Math.round(archive.reading.stability) }}%</text>
+                <text class="metric-label">读数方式</text>
+                <text class="metric-value serif metric-small">
+                  {{ confidence?.isSensor ? '罗盘采样' : '手动输入' }}
+                </text>
               </view>
             </view>
             <view class="divider" />
@@ -363,6 +386,23 @@ async function retryContent() {
             </view>
           </view>
 
+          <view v-if="chain?.nextSteps.length" class="card next-card">
+            <view class="card-title"><text>下一步</text></view>
+            <view
+              v-for="(step, index) in chain.nextSteps"
+              :key="index"
+              class="next-row"
+              :class="{ clickable: Boolean(step.action) }"
+              @click="runStep(step.action)"
+            >
+              <view class="next-body">
+                <text class="next-label">{{ step.label }}</text>
+                <text class="hint">{{ step.detail }}</text>
+              </view>
+              <text v-if="step.action" class="next-arrow">›</text>
+            </view>
+          </view>
+
           <view class="card info-card">
             <view class="card-title"><text>档案摘要</text></view>
             <view class="summary-row">
@@ -386,19 +426,12 @@ async function retryContent() {
               <text>{{ archive.yin.deceased.length }} 位</text>
             </view>
             <view v-if="archive.mode === 'YIN' && archive.yin" class="summary-row">
-              <text class="summary-label">地形</text>
-              <text class="summary-text">
-                {{ terrainLabels.backSupport[archive.yin.terrain.backSupport] }} ·
-                {{ terrainLabels.frontView[archive.yin.terrain.frontView] }} ·
-                {{ terrainLabels.leftRight[archive.yin.terrain.leftRight] }}
-              </text>
+              <text class="summary-label">入首龙</text>
+              <text>{{ archive.yin.incomingDragon ? `${archive.yin.incomingDragon}山` : '未确认' }}</text>
             </view>
-            <view v-if="report.fenjin" class="summary-row">
-              <text class="summary-label">分金</text>
-              <text>
-                {{ report.fenjin.slot.mount }}山 {{ report.fenjin.slot.ganZhi }} ·
-                {{ report.fenjin.slot.slotNote }}
-              </text>
+            <view class="summary-row">
+              <text class="summary-label">报告锚点</text>
+              <text>{{ archive.asOfDate }}</text>
             </view>
             <view class="summary-row">
               <text class="summary-label">报告生成</text>
@@ -410,28 +443,9 @@ async function retryContent() {
             </view>
           </view>
 
-          <view v-if="!unlocked" class="card unlock-card">
-            <text class="eyebrow">FULL ANALYSIS</text>
-            <text class="unlock-title serif">解锁九宫完整分析与行动建议</text>
-            <text class="unlock-desc">
-              当前可查看中宫与向首两个宫位的预览。解锁后可查看其余宫位、逐宫行动建议、八宅或仙命明细。
-            </text>
-            <view class="unlock-points">
-              <text>· 九个宫位逐一分析</text>
-              <text>· 山向组合的完整正文</text>
-              <text>· 八宅分区 / 仙命比对明细</text>
-            </view>
-            <button class="btn btn-primary" :disabled="purchasing" @click="unlock">
-              {{ purchasing ? '正在处理…' : unlockLabel }}
-            </button>
-            <text class="hint unlock-hint">
-              按档案单独解锁，不自动续费。{{ isH5 && !h5DevPreview ? '网页版仅支持浏览，请在小程序内完成支付。' : '' }}
-            </text>
-          </view>
-
-          <view v-else-if="!hasFullContent" class="card unlock-card">
+          <view v-if="!appStore.content" class="card unlock-card">
             <text class="unlock-title serif">完整内容尚未加载</text>
-            <text class="unlock-desc">{{ appStore.contentError || '请检查网络后重试。' }}</text>
+            <text class="unlock-desc">{{ appStore.contentError || '请重试。' }}</text>
             <button class="btn btn-ghost" :disabled="appStore.contentLoading" @click="retryContent">
               重新加载内容
             </button>
@@ -445,7 +459,129 @@ async function retryContent() {
           </view>
         </view>
 
-        <view v-else-if="activeTab === 'palaces'" class="tab-body">
+        <!-- ═══ 形峦：地形、来龙与线度 ═══ -->
+        <view v-else-if="activeTab === 'xingluan'" class="tab-body">
+          <view v-if="currentStage" class="card stage-card">
+            <text class="eyebrow">STAGE {{ currentStage.step }}</text>
+            <text class="stage-title serif">{{ currentStage.title }}</text>
+            <text class="stage-question">{{ currentStage.question }}</text>
+            <text class="hint">依据：{{ currentStage.basis }}</text>
+            <view class="stage-status-row">
+              <text class="chain-status" :class="statusTone(currentStage.status)">
+                {{ currentStage.statusLabel }}
+              </text>
+              <text class="stage-summary">{{ currentStage.summary }}</text>
+            </view>
+            <text
+              v-for="(blocker, index) in currentStage.blockers"
+              :key="index"
+              class="chain-blocker"
+            >
+              缺：{{ blocker }}
+            </text>
+          </view>
+
+          <view v-if="archive.mode === 'YIN' && archive.yin" class="card">
+            <view class="card-title"><text>地形记录</text></view>
+            <view class="summary-row">
+              <text class="summary-label">后靠</text>
+              <text>{{ terrainLabels.backSupport[archive.yin.terrain.backSupport] }}</text>
+            </view>
+            <view class="summary-row">
+              <text class="summary-label">前朝</text>
+              <text>{{ terrainLabels.frontView[archive.yin.terrain.frontView] }}</text>
+            </view>
+            <view class="summary-row">
+              <text class="summary-label">左右</text>
+              <text>{{ terrainLabels.leftRight[archive.yin.terrain.leftRight] }}</text>
+            </view>
+            <view v-if="archive.yin.terrain.waterFlow" class="summary-row">
+              <text class="summary-label">水系</text>
+              <text class="summary-text">{{ archive.yin.terrain.waterFlow }}</text>
+            </view>
+            <view v-if="archive.yin.terrain.notes" class="summary-row">
+              <text class="summary-label">备注</text>
+              <text class="summary-text">{{ archive.yin.terrain.notes }}</text>
+            </view>
+            <view class="divider" />
+            <view class="summary-row">
+              <text class="summary-label">入首龙</text>
+              <text>
+                {{ archive.yin.incomingDragon ? `${archive.yin.incomingDragon}山` : '未确认' }}
+              </text>
+            </view>
+            <text v-if="!archive.yin.incomingDragon" class="hint warn">
+              未确认入首龙：理气段的正五行补龙无法计算，将标为数据缺口。
+            </text>
+            <text class="hint">
+              形峦记录只做现状描述，不自动断吉凶；实际判断需结合现场。
+            </text>
+          </view>
+
+          <view v-else class="card">
+            <view class="card-title"><text>阳宅形峦尚未采集</text></view>
+            <text class="hint">
+              形峦为体、理气为用。本档案目前只有坐向与居住者信息，外局（道路、水系、周边建筑）与内局（门、主、灶与动线）尚未录入，因此理气与择日的结论只能视为「在理气口径下成立」。
+            </text>
+            <text class="hint">
+              需要补充的是：外局道路与水系走向、周边高楼与变压器等形煞候选、门向与主卧/灶位、室内动线。
+            </text>
+          </view>
+
+          <view v-if="report.fenjin" class="card">
+            <view class="card-title">
+              <text>线度与分金</text>
+              <text class="badge info">{{ report.fenjin.slot.slotNote }}</text>
+            </view>
+            <view class="fenjin-row">
+              <text class="fenjin-name serif">
+                {{ report.fenjin.slot.mount }}山 {{ report.fenjin.slot.ganZhi }}
+              </text>
+              <text class="fenjin-nayin">{{ report.fenjin.slot.nayin }} · {{ report.fenjin.slot.element }}</text>
+            </view>
+            <text class="tiny muted">
+              线度 {{ report.fenjin.slot.startDeg.toFixed(1) }}° – {{ report.fenjin.slot.endDeg.toFixed(1) }}° ·
+              偏移 {{ report.fenjin.offset.toFixed(1) }}° ·
+              {{ report.fenjin.isJianXiang ? '兼向线度' : '正向线度' }}
+            </text>
+            <text v-if="report.fenjin.warning" class="hint warn fenjin-warning">
+              {{ report.fenjin.warning }}
+            </text>
+            <text v-if="confidence && !confidence.supportsLineDegree" class="hint warn">
+              {{ confidence.label }}：分金线度依赖读数精度，建议用罗盘复测后再据此判断。
+            </text>
+          </view>
+        </view>
+
+        <!-- ═══ 理气：九宫飞星 + 八宅 / 仙命 ═══ -->
+        <view v-else-if="activeTab === 'liqi'" class="tab-body">
+          <view v-if="currentStage" class="card stage-card">
+            <text class="eyebrow">STAGE {{ currentStage.step }}</text>
+            <text class="stage-title serif">{{ currentStage.title }}</text>
+            <text class="stage-question">{{ currentStage.question }}</text>
+            <text class="hint">依据：{{ currentStage.basis }}</text>
+            <view class="stage-status-row">
+              <text class="chain-status" :class="statusTone(currentStage.status)">
+                {{ currentStage.statusLabel }}
+              </text>
+              <text class="stage-summary">{{ currentStage.summary }}</text>
+            </view>
+            <text
+              v-for="(blocker, index) in currentStage.blockers"
+              :key="index"
+              class="chain-blocker"
+            >
+              缺：{{ blocker }}
+            </text>
+            <text
+              v-for="(note, index) in currentStage.notes"
+              :key="'n' + index"
+              class="hint"
+            >
+              · {{ note }}
+            </text>
+          </view>
+
           <view class="card">
             <view class="card-title">
               <text>九宫飞星</text>
@@ -510,37 +646,21 @@ async function retryContent() {
               </view>
             </template>
 
-            <view v-else-if="selectedInsight.locked" class="locked-inline">
-              <text class="hint">该宫位的完整分析与建议需解锁后查看。</text>
-              <button class="btn btn-primary btn-sm" :disabled="purchasing" @click="unlock">
-                {{ purchasing ? '正在处理…' : unlockLabel }}
-              </button>
-            </view>
-
             <view class="divider" />
             <text class="detail-subtitle">星性提示</text>
             <text class="detail-analysis">
               山星{{ starName(selectedCell.shan) }}：{{ starTheme(selectedCell.shan) }}；向星{{ starName(selectedCell.xiang) }}：{{ starTheme(selectedCell.xiang) }}。
             </text>
           </view>
-        </view>
 
-        <view v-else-if="activeTab === 'insights'" class="tab-body">
-          <view v-if="!unlocked" class="insight-banner">
-            <view>
-              <text class="insight-banner-title serif">完整分析待解锁</text>
-              <text class="hint">预览仅展示中宫与向首；解锁后可见全部宫位。</text>
-            </view>
-            <button class="btn btn-primary btn-sm" :disabled="purchasing" @click="unlock">
-              {{ purchasing ? '处理中…' : unlockLabel }}
-            </button>
+          <view class="section-divider">
+            <text class="section-divider-label">逐宫分析</text>
           </view>
 
           <view
             v-for="insight in report.insights"
             :key="insight.palace"
             class="card insight-card"
-            :class="{ locked: insight.locked }"
             @click="openInsight(insight)"
           >
             <view class="insight-head">
@@ -548,22 +668,29 @@ async function retryContent() {
                 <text class="insight-palace serif">{{ PALACES[insight.palace].trigram }}宫</text>
                 <text class="tiny muted">{{ PALACES[insight.palace].direction }}</text>
               </view>
-              <text class="badge" :class="insight.locked ? 'caution' : insight.riskLevel === 'active' ? 'caution' : 'info'">
-                {{ insight.locked ? '待解锁' : riskLabel(insight.riskLevel) }}
+              <text class="badge" :class="insight.riskLevel === 'active' ? 'caution' : 'info'">
+                {{ riskLabel(insight.riskLevel) }}
               </text>
             </view>
             <text class="insight-title serif">{{ insight.title }}</text>
             <text class="insight-text">{{ insight.analysis }}</text>
             <view v-if="insight.actions.length" class="action-list">
-              <text v-for="(action, index) in insight.actions" :key="index" class="action-item">
+              <text
+                v-for="(action, index) in insight.actions"
+                :key="index"
+                class="action-item"
+              >
                 · {{ action }}
               </text>
             </view>
-            <text v-if="insight.locked" class="lock-hint">解锁后查看完整正文与建议 ›</text>
           </view>
-        </view>
 
-        <view v-else-if="activeTab === 'bazhai'" class="tab-body">
+          <view class="section-divider">
+            <text class="section-divider-label">
+              {{ archive.mode === 'YIN' ? '仙命比对' : '八宅分区' }}
+            </text>
+          </view>
+
           <template v-if="report.bazhai">
             <view class="card">
               <view class="card-title"><text>宅卦</text></view>
@@ -624,54 +751,12 @@ async function retryContent() {
               </text>
             </view>
           </template>
-          <view v-else class="card empty-card">
-            <text class="hint">本档案暂未生成八宅分区。</text>
-          </view>
-        </view>
 
-        <view v-else-if="activeTab === 'xianming'" class="tab-body">
           <template v-if="report.yinMatch">
             <view class="card verdict-card" :class="`tone-${verdictTone(report.yinMatch.verdict)}`">
               <text class="eyebrow">VERDICT</text>
               <text class="verdict-title serif">{{ verdictLabel(report.yinMatch.verdict) }}</text>
               <text class="verdict-summary">{{ report.yinMatch.summary }}</text>
-            </view>
-
-            <view v-if="report.fenjin" class="card">
-              <view class="card-title">
-                <text>当前分金</text>
-                <text class="badge info">
-                  {{ report.fenjin.slot.slotNote }}
-                </text>
-              </view>
-              <view class="fenjin-row">
-                <text class="fenjin-name serif">
-                  {{ report.fenjin.slot.mount }}山 {{ report.fenjin.slot.ganZhi }}
-                </text>
-                <text class="fenjin-nayin">{{ report.fenjin.slot.nayin }} · {{ report.fenjin.slot.element }}</text>
-              </view>
-              <text class="tiny muted">
-                线度 {{ report.fenjin.slot.startDeg.toFixed(1) }}° – {{ report.fenjin.slot.endDeg.toFixed(1) }}° ·
-                偏移 {{ report.fenjin.offset.toFixed(1) }}° ·
-                {{ report.fenjin.isJianXiang ? '兼向线度' : '正向线度' }}
-              </text>
-              <text v-if="report.fenjin.warning" class="hint warn fenjin-warning">
-                {{ report.fenjin.warning }}
-              </text>
-
-              <template v-if="report.yinMatch.suggestedSlots.length">
-                <view class="divider" />
-                <text class="detail-subtitle">同山可参考分金</text>
-                <view class="slot-list">
-                  <text
-                    v-for="slot in report.yinMatch.suggestedSlots"
-                    :key="slot.index"
-                    class="chip jade"
-                  >
-                    {{ slot.ganZhi }} · {{ slot.nayin }}
-                  </text>
-                </view>
-              </template>
             </view>
 
             <view
@@ -725,29 +810,31 @@ async function retryContent() {
                 · {{ note }}
               </text>
             </view>
-            <view v-if="report.yinMatch.deceased.length" class="card notes-card">
-              <text
-                v-for="(note, index) in report.yinMatch.deceased[0].notes"
-                :key="index"
-                class="hint note-line"
-              >
-                · {{ note }}
-              </text>
-            </view>
           </template>
-          <view v-else class="card empty-card">
-            <text class="hint">尚未录入可计算的仙命出生信息，仙命比对未生成。</text>
-          </view>
         </view>
 
-        <view v-else-if="activeTab === 'zeri'" class="tab-body">
+        <!-- ═══ 择日 ═══ -->
+        <view v-else class="tab-body">
+          <view v-if="currentStage" class="card stage-card">
+            <text class="eyebrow">STAGE {{ currentStage.step }}</text>
+            <text class="stage-title serif">{{ currentStage.title }}</text>
+            <text class="stage-question">{{ currentStage.question }}</text>
+            <text class="hint">依据：{{ currentStage.basis }}</text>
+            <view class="stage-status-row">
+              <text class="chain-status" :class="statusTone(currentStage.status)">
+                {{ currentStage.statusLabel }}
+              </text>
+              <text class="stage-summary">{{ currentStage.summary }}</text>
+            </view>
+          </view>
+
           <view class="card">
             <view class="card-title">
               <text>近期候选日</text>
-              <button class="plain-button link tiny" @click="openZeri">更多 ›</button>
+              <button class="plain-button link tiny" @click="openZeri">更多口径与筛选 ›</button>
             </view>
             <text class="hint zeri-intro">
-              以下日期先经岁破、月破、三煞、冲山冲命等大煞前置排除，再由正五行、三合、董公、玄空大卦、天星五派并列复核；五派原始结论不合并，分歧只标记不裁决，「条件分」不构成优劣结论。施工、安葬等事项仍需结合现场与专业人士意见。
+              以下日期先经岁破、月破、三煞、冲山冲命等大煞前置排除，再由正五行、三合、董公、玄空大卦、天星五派并列复核；五派原始结论不合并，分歧只标记不裁决。「条件分」是本项目的筛选启发式（宜忌、黄道、宿吉等条件的加权计数），不是古法，也不代表优劣。施工、安葬等事项仍需结合现场与专业人士意见。
             </text>
             <view v-if="report.zeri.length" class="zeri-list">
               <view v-for="item in report.zeri" :key="item.solarDate" class="zeri-item">
@@ -789,7 +876,7 @@ async function retryContent() {
 
       <view v-if="report" class="bottom-actions">
         <button class="btn btn-ghost" @click="openCompass">重新定向</button>
-        <button class="btn btn-primary" @click="openPoster">生成分享图</button>
+        <button class="btn btn-primary" @click="openPoster">生成留档图</button>
       </view>
 
       <view class="footer-space" />
@@ -921,6 +1008,254 @@ async function retryContent() {
   background: var(--line);
 }
 
+/* ═══ 判断链卡片 ═══ */
+.chain-card {
+  border-color: var(--line-gold) !important;
+  background: linear-gradient(160deg, var(--surface) 0%, var(--surface-warm) 100%) !important;
+}
+
+.chain-headline {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 32rpx;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.chain-principle {
+  display: block;
+  margin-top: 8rpx;
+  color: var(--ink-3);
+  font-size: 22rpx;
+  line-height: 1.7;
+}
+
+.chain-list {
+  margin-top: 24rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.chain-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 20rpx;
+  padding: 24rpx;
+  border-radius: var(--radius);
+  border: 1rpx solid var(--line);
+  background: var(--surface);
+}
+
+.chain-item:active {
+  background: var(--surface-warm);
+}
+
+.chain-index {
+  width: 52rpx;
+  height: 52rpx;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-2);
+  border: 1rpx solid var(--line-gold);
+}
+
+.chain-index.jade {
+  background: var(--jade-soft);
+  border-color: var(--jade);
+}
+
+.chain-index.gold {
+  background: var(--gold-soft);
+  border-color: var(--gold);
+}
+
+.chain-index.accent {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.chain-index-num {
+  font-size: 26rpx;
+  color: var(--ink-2);
+}
+
+.chain-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.chain-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.chain-title {
+  font-size: 30rpx;
+  color: var(--ink);
+}
+
+.chain-status {
+  padding: 2rpx 14rpx;
+  border-radius: var(--radius-sm);
+  font-size: 20rpx;
+  background: var(--surface-2);
+  color: var(--ink-3);
+}
+
+.chain-status.jade {
+  background: var(--jade-soft);
+  color: var(--jade);
+}
+
+.chain-status.gold {
+  background: var(--gold-soft);
+  color: var(--gold);
+}
+
+.chain-status.accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.chain-question {
+  display: block;
+  margin-top: 6rpx;
+  color: var(--ink-2);
+  font-size: 24rpx;
+}
+
+.chain-summary {
+  display: block;
+  margin-top: 6rpx;
+  color: var(--ink-3);
+  font-size: 22rpx;
+  line-height: 1.65;
+}
+
+.chain-blocker {
+  display: block;
+  margin-top: 8rpx;
+  color: var(--danger);
+  font-size: 22rpx;
+  line-height: 1.65;
+}
+
+.chain-arrow {
+  color: var(--gold);
+  font-size: 36rpx;
+  line-height: 1;
+}
+
+/* ═══ 段落说明卡 ═══ */
+.stage-card {
+  border-left: 5rpx solid var(--gold) !important;
+}
+
+.stage-title {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 36rpx;
+  color: var(--ink);
+}
+
+.stage-question {
+  display: block;
+  margin-top: 6rpx;
+  color: var(--ink-2);
+  font-size: 26rpx;
+}
+
+.stage-status-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 16rpx;
+}
+
+.stage-summary {
+  color: var(--ink-3);
+  font-size: 22rpx;
+}
+
+/* ═══ 读数提示卡 ═══ */
+.confidence-card {
+  border-left: 5rpx solid var(--gold) !important;
+}
+
+.card-title-text {
+  display: block;
+  margin-bottom: 10rpx;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* ═══ 下一步 ═══ */
+.next-card {
+  border-color: var(--line-gold) !important;
+}
+
+.next-row {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 20rpx 0;
+  border-top: 1rpx solid var(--line);
+}
+
+.next-row:first-of-type {
+  border-top: none;
+  padding-top: 4rpx;
+}
+
+.next-row.clickable:active {
+  opacity: 0.7;
+}
+
+.next-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.next-label {
+  display: block;
+  font-size: 26rpx;
+  color: var(--ink);
+}
+
+.next-arrow {
+  color: var(--gold);
+  font-size: 36rpx;
+}
+
+/* ═══ 段落分隔 ═══ */
+.section-divider {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  margin: 8rpx 0 -4rpx;
+}
+
+.section-divider::before,
+.section-divider::after {
+  content: '';
+  flex: 1;
+  height: 1rpx;
+  background: var(--line-gold);
+}
+
+.section-divider-label {
+  color: var(--gold);
+  font-size: 22rpx;
+  letter-spacing: 0.2em;
+}
+
 .pattern-card {
   position: relative;
   overflow: hidden;
@@ -999,17 +1334,21 @@ async function retryContent() {
 
 .metric-value {
   display: block;
-  margin-top: 10rpx;
+  margin-top: 6rpx;
   color: var(--ink);
   font-size: 30rpx;
   font-weight: 600;
   line-height: 1.35;
 }
 
+.metric-value.metric-small {
+  font-size: 24rpx;
+}
+
 .annual-info {
   display: flex;
   flex-direction: column;
-  gap: 12rpx;
+  gap: 10rpx;
 }
 
 .annual-row {
@@ -1025,7 +1364,6 @@ async function retryContent() {
 .annual-label {
   color: var(--gold);
   font-size: 21rpx;
-  font-weight: 600;
 }
 
 .warnings-card {
@@ -1039,6 +1377,11 @@ async function retryContent() {
   gap: 16rpx;
   padding: 18rpx 0;
   border-top: 1rpx solid var(--line);
+}
+
+.warning-row:first-of-type {
+  border-top: none;
+  padding-top: 0;
 }
 
 .warning-text {
@@ -1055,14 +1398,17 @@ async function retryContent() {
   gap: 28rpx;
   padding: 18rpx 0;
   border-top: 1rpx solid var(--line);
-  color: var(--ink-2);
-  font-size: 24rpx;
-  line-height: 1.65;
+}
+
+.summary-row:first-of-type {
+  border-top: none;
+  padding-top: 0;
 }
 
 .summary-label {
   flex-shrink: 0;
   color: var(--muted);
+  font-size: 24rpx;
   letter-spacing: 0.06em;
 }
 
@@ -1078,10 +1424,6 @@ async function retryContent() {
   background: linear-gradient(150deg, var(--surface-warm), var(--surface-2)) !important;
 }
 
-.unlock-card .eyebrow {
-  color: var(--gold);
-}
-
 .unlock-title {
   color: var(--ink);
   font-size: 36rpx;
@@ -1092,26 +1434,6 @@ async function retryContent() {
   color: var(--ink-2);
   font-size: 24rpx;
   line-height: 1.8;
-}
-
-.unlock-points {
-  display: flex;
-  flex-direction: column;
-  gap: 10rpx;
-  padding: 20rpx 24rpx;
-  border-left: 3rpx solid var(--gold);
-  border-radius: var(--radius-sm);
-  background: var(--gold-soft);
-  color: var(--ink-2);
-  font-size: 23rpx;
-  line-height: 1.6;
-}
-
-.unlock-hint {
-  display: block;
-  color: var(--muted);
-  line-height: 1.7;
-  text-align: center;
 }
 
 .report-footnote {
@@ -1185,11 +1507,11 @@ async function retryContent() {
 
 .detail-trigram {
   display: block;
-  margin-top: 8rpx;
+  margin-top: 6rpx;
   color: var(--jade);
   font-size: 22rpx;
   line-height: 1.5;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
 }
 
 .detail-stars {
@@ -1219,7 +1541,7 @@ async function retryContent() {
 .detail-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 10rpx;
+  gap: 12rpx;
   margin-top: 24rpx;
 }
 
@@ -1261,7 +1583,7 @@ async function retryContent() {
   color: var(--gold);
   font-size: 24rpx;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
 }
 
 .action-list {
@@ -1274,36 +1596,6 @@ async function retryContent() {
   color: var(--ink-2);
   font-size: 24rpx;
   line-height: 1.8;
-}
-
-.locked-inline {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 16rpx;
-  margin-top: 18rpx;
-  padding: 22rpx;
-  border-radius: var(--radius);
-  background: var(--surface-2);
-}
-
-.insight-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20rpx;
-  padding: 26rpx 28rpx;
-  border: 1rpx solid var(--line-gold);
-  border-radius: var(--radius-lg);
-  background: var(--accent-soft);
-}
-
-.insight-banner-title {
-  display: block;
-  margin-bottom: 6rpx;
-  color: var(--accent);
-  font-size: 29rpx;
-  line-height: 1.4;
 }
 
 .insight-card {
@@ -1327,41 +1619,27 @@ async function retryContent() {
   opacity: 0.55;
 }
 
-.insight-card.locked {
-  background: var(--surface-2) !important;
-  opacity: 0.88;
-}
-
-.insight-card.locked::before {
-  background: var(--ink-faint);
-}
-
 .insight-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16rpx;
-  padding-bottom: 18rpx;
-  border-bottom: 1rpx solid var(--line);
+  gap: 20rpx;
 }
 
 .insight-head .row {
-  gap: 14rpx;
+  gap: 12rpx;
 }
 
 .insight-palace {
   color: var(--jade);
   font-size: 30rpx;
-  font-weight: 600;
-  letter-spacing: 0.06em;
 }
 
 .insight-title {
   display: block;
-  margin-top: 22rpx;
+  margin-top: 10rpx;
   color: var(--ink);
   font-size: 32rpx;
-  font-weight: 600;
   line-height: 1.5;
 }
 
@@ -1370,22 +1648,14 @@ async function retryContent() {
   margin-top: 12rpx;
   color: var(--ink-2);
   font-size: 24rpx;
-  line-height: 1.85;
+  line-height: 1.8;
 }
 
 .insight-card .action-list {
   margin-top: 20rpx;
-  padding: 18rpx 20rpx;
+  padding: 20rpx 24rpx;
   border-radius: var(--radius-sm);
   background: var(--surface-warm);
-}
-
-.lock-hint {
-  display: block;
-  margin-top: 18rpx;
-  color: var(--gold);
-  font-size: 22rpx;
-  letter-spacing: 0.04em;
 }
 
 .house-row {
@@ -1395,16 +1665,20 @@ async function retryContent() {
   gap: 20rpx;
 }
 
+.house-main {
+  min-width: 0;
+}
+
 .house-name {
   display: block;
   color: var(--ink);
-  font-size: 38rpx;
-  font-weight: 600;
+  font-size: 36rpx;
+  line-height: 1.35;
 }
 
 .house-meta {
   display: block;
-  margin-top: 10rpx;
+  margin-top: 8rpx;
   color: var(--muted);
   font-size: 22rpx;
   line-height: 1.7;
@@ -1421,13 +1695,12 @@ async function retryContent() {
   display: block;
   color: var(--ink);
   font-size: 32rpx;
-  font-weight: 600;
 }
 
 .member-meta {
   display: block;
   margin-top: 8rpx;
-  color: var(--muted);
+  color: var(--ink-3);
   font-size: 22rpx;
   line-height: 1.7;
 }
@@ -1474,7 +1747,7 @@ async function retryContent() {
   display: block;
   margin-top: 4rpx;
   color: var(--muted);
-  font-size: 18rpx;
+  font-size: 19rpx;
 }
 
 .member-suggestion {
@@ -1490,7 +1763,7 @@ async function retryContent() {
 
 .note-line {
   display: block;
-  line-height: 1.75;
+  line-height: 1.7;
 }
 
 .note-line + .note-line {
@@ -1514,10 +1787,11 @@ async function retryContent() {
 
 .verdict-title {
   display: block;
-  margin-top: 8rpx;
+  margin-top: 10rpx;
   color: var(--ink);
   font-size: 40rpx;
   font-weight: 600;
+  line-height: 1.4;
 }
 
 .verdict-summary {
@@ -1530,10 +1804,9 @@ async function retryContent() {
 
 .fenjin-row {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 20rpx;
-  margin-bottom: 12rpx;
 }
 
 .fenjin-name {
@@ -1554,17 +1827,6 @@ async function retryContent() {
   line-height: 1.7;
 }
 
-.slot-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12rpx;
-}
-
-.slot-list .chip.jade {
-  background: var(--jade-soft);
-  color: var(--jade);
-}
-
 .person-detail-head {
   display: flex;
   align-items: flex-start;
@@ -1576,21 +1838,20 @@ async function retryContent() {
   display: block;
   color: var(--ink);
   font-size: 32rpx;
-  font-weight: 600;
 }
 
 .person-detail-meta {
   display: block;
   margin-top: 8rpx;
-  color: var(--muted);
+  color: var(--ink-3);
   font-size: 22rpx;
-  line-height: 1.65;
+  line-height: 1.7;
 }
 
 .relation-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14rpx;
+  gap: 12rpx;
   margin-top: 24rpx;
 }
 
@@ -1603,15 +1864,15 @@ async function retryContent() {
 
 .relation-text {
   display: block;
-  margin-top: 8rpx;
-  color: var(--ink-2);
+  margin-top: 6rpx;
+  color: var(--ink);
   font-size: 24rpx;
 }
 
 .taboo-list {
   display: flex;
   flex-direction: column;
-  gap: 18rpx;
+  gap: 16rpx;
   margin-top: 24rpx;
 }
 
@@ -1625,12 +1886,13 @@ async function retryContent() {
 
 .taboo-main {
   flex: 1;
+  min-width: 0;
 }
 
 .taboo-name {
   display: block;
   color: var(--ink);
-  font-size: 24rpx;
+  font-size: 25rpx;
   font-weight: 600;
 }
 
@@ -1648,9 +1910,11 @@ async function retryContent() {
   gap: 6rpx;
   margin-top: 8rpx;
 }
+
 .tiny-chip {
   font-size: 18rpx;
 }
+
 .zeri-intro {
   display: block;
   margin-bottom: 18rpx;
@@ -1668,6 +1932,11 @@ async function retryContent() {
   gap: 20rpx;
   padding: 24rpx 0;
   border-top: 1rpx solid var(--line);
+}
+
+.zeri-item:first-of-type {
+  border-top: none;
+  padding-top: 0;
 }
 
 .zeri-date {
@@ -1708,7 +1977,7 @@ async function retryContent() {
   margin-top: 8rpx;
   color: var(--danger);
   font-size: 21rpx;
-  line-height: 1.7;
+  line-height: 1.65;
 }
 
 .bottom-actions {

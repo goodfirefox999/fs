@@ -9,7 +9,7 @@
 import type { ZeRiResult } from '@core/types'
 import type { PaipanReport } from '@core/paipan'
 import { RULE_PACK_VERSION } from '@core/zeri/version'
-import { PRINT_HINT, REPORT_CSS, TENDENCY_LABEL, escapeHtml, renderAttribution, tendencySummary } from './shared'
+import { PRINT_HINT, REPORT_CSS, TENDENCY_LABEL, escapeHtml, evidenceTag, renderAttribution, tendencySummary } from './shared'
 
 export interface WindowReportMeta {
   generatedAt: string
@@ -90,7 +90,7 @@ export function renderWindowReportHtml(result: ZeRiResult, meta: WindowReportMet
       </div>
       ${school.partialReason ? `<p class="note">${escapeHtml(school.partialReason)}</p>` : ''}
       <table class="grid">
-        <thead><tr><th>规则</th><th>判定</th><th>依据</th></tr></thead>
+        <thead><tr><th>规则</th><th>判定</th><th>依据</th><th>证据等级</th></tr></thead>
         <tbody>
           ${school.subRules
             .map(
@@ -99,6 +99,7 @@ export function renderWindowReportHtml(result: ZeRiResult, meta: WindowReportMet
               <td>${escapeHtml(rule.name)}</td>
               <td class="serif">${escapeHtml(rule.verdict ?? '—')}</td>
               <td class="muted">${escapeHtml(rule.reasons.join('；') || rule.dataGap || '—')}</td>
+              <td>${evidenceTag(rule.source.evidence)}</td>
             </tr>`,
             )
             .join('')}
@@ -183,7 +184,7 @@ export function renderWindowReportHtml(result: ZeRiResult, meta: WindowReportMet
   <ul>
     <li>本报告为传统规则整理与筛选工具输出，<strong>不构成工程安全、结构鉴定、医疗、法律或规划意见</strong>。</li>
     <li>不承诺准确率；候选日仅表示「未触达本规则集所列禁忌」，不等于适宜施工或必吉。</li>
-    <li>所有规则当前均为待人工核对状态（verification_status = unverified）；出处以报告所列为准。</li>
+    <li>每条规则都标了<strong>证据等级</strong>：<strong>核</strong>＝原文已核对、<strong>算</strong>＝已计算验证、<strong>通</strong>＝公认出处但原文未核对、<strong>派</strong>＝流派口径。<strong>当前没有任何一条达到「核」或「算」</strong>，凡标「通」「派」者请勿当作已确认的定论。</li>
     <li>涉及施工、地质、消防与纪念地事项，须由专业人士现场复核后再决定。</li>
   </ul>
 

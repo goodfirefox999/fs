@@ -23,6 +23,38 @@ export const SCHOOL_LABELS: Record<SchoolId, string> = {
   TIAN_XING: '天星',
 }
 
+/**
+ * 证据等级（2026-12-14 起）。
+ *
+ * 旧版只有 `unverified` / `verified_by_human` 两档，而且 `sources.ts` 的 `ruleMeta()`
+ * 把返回类型写死成字面量 `'unverified'`——**没有任何代码路径能升级它**，等于这个字段不存在；
+ * 结果是 44 条规则永久「未考证」却照常计票出判定。
+ *
+ * 改为五档后，「机器对拍通过」可以独立于「人工核对原文」推进：
+ * 一条规则只要按原样实现并与独立数据源逐项一致，就能标 `computed`，
+ * 不必等人类签名。`verified` 仍然只能由人工签字产生。
+ *
+ * 档位划分参考公开项目的出处登记表做法（原文已核对 / 已计算验证 / 公认出处未核对 /
+ * 流派口径 / 已删除），本项目按自己的证据纪律重新定义。
+ */
+export type EvidenceLevel = 'verified' | 'computed' | 'common' | 'school' | 'removed'
+
+export const EVIDENCE_LABELS: Record<EvidenceLevel, string> = {
+  verified: '原文已核对',
+  computed: '已计算验证',
+  common: '公认出处，原文未核对',
+  school: '流派口径',
+  removed: '已删除',
+}
+
+export const EVIDENCE_MARKS: Record<EvidenceLevel, string> = {
+  verified: '核',
+  computed: '算',
+  common: '通',
+  school: '派',
+  removed: '删',
+}
+
 /** 只能由人工从 unverified 改为 verified_by_human，代码与 AI 一律不得升级。 */
 export type VerificationStatus = 'unverified' | 'verified_by_human'
 
@@ -44,6 +76,8 @@ export interface SourceRef {
   url?: string
   /** 流派分歧说明；存在分歧时必须写在这里而不是静默选一种 */
   lineageNote?: string
+  /** 证据等级；缺省按 `common`（公认出处、原文未核对） */
+  evidence?: EvidenceLevel
 }
 
 export interface SubRuleResult {
@@ -55,6 +89,8 @@ export interface SubRuleResult {
   scoreDelta: number
   reasons: string[]
   source: SourceRef
+  /** 证据等级：界面据此标注这条结论的证据强度，不得静默当作已确认 */
+  evidence: EvidenceLevel
   verification: VerificationStatus
   needsHumanReview: boolean
   /** 缺数据时的说明，例如「未提供入首龙」 */
@@ -113,6 +149,7 @@ export interface DashaHit {
   /** 民俗口径条目的出处立场分档，界面据此排序与标注 */
   stance?: DashaStance
   source: SourceRef
+  evidence: EvidenceLevel
   verification: VerificationStatus
   needsHumanReview: boolean
 }

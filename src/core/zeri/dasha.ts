@@ -570,6 +570,7 @@ export function checkDasha(input: DashaInput): {
       ...(result.shaGrade ? { shaGrade: result.shaGrade } : {}),
       stance: stanceOf(rule.ruleId),
       source: meta.source,
+      evidence: meta.evidence,
       verification: meta.verification,
       needsHumanReview: meta.needsHumanReview,
     }

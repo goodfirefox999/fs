@@ -13,8 +13,10 @@
     "baseUrl": ".",
     "types": ["@dcloudio/types"],
     "paths": {
-      "@/*": ["src/*"]
+      "@/*": ["src/*"],
+      "@core/*": ["src/core/*"],
+      "@desktop/*": ["desktop/src/*"]
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.vue", "tests/**/*.ts"]
+  "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.vue", "tests/**/*.ts", "desktop/src/**/*.ts", "desktop/src/**/*.vue"]
 }
