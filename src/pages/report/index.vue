@@ -18,6 +18,7 @@ import { ANNUAL_COVERED_NOTE, annualRowsOf } from '@/core/engines/annualStars'
 import { BAZHAI_TABLE_HINT, buildBaZhaiTable } from '@/core/engines/bazhaiTable'
 import { ANALYSIS_NOTES } from '@/core/engines/analysisNotes'
 import { explainLinesOf } from '@/core/engines/explain'
+import { luckyHourText } from '@/core/zeri/facts'
 import { readingConfidence } from '@/core/utils/reading'
 import { useArchiveStore } from '@/stores/archive'
 import { useAppStore } from '@/stores/app'
@@ -145,6 +146,7 @@ async function refresh() {
   report.value = buildReport(found, {
     contents: appStore.content,
     unlocked: true,
+    longitudeDeg: appStore.settings.longitudeDeg,
   })
   if (!selectedPalace.value) {
     // chart.facing 的字段是 { shan, deg, palace }，没有 gong——旧实现读 .gong 得到 undefined，
@@ -950,9 +952,10 @@ function statusTone(status: string) {
                   <text class="zeri-ganzhi">{{ item.ganZhi }}日 · {{ item.zhiXing }} · {{ item.xiu }}宿</text>
                   <text class="zeri-yi">宜：{{ item.matchedYi.join('、') }}</text>
                   <text class="tiny muted">
-                    吉时{{ item.luckyHours.join('、') || '未注' }} · 条件分{{ item.score }}
+                    条件分{{ item.score }}
                     <template v-if="item.level >= 0"> · 等第{{ BEHAVIOR_LABELS[item.behavior] }}</template>
                   </text>
+                  <text class="tiny muted">吉时：{{ luckyHourText(item.luckyHourDetails) }}</text>
                   <text class="tiny muted">冲{{ item.chongShengXiao }} · 煞{{ item.sha }}</text>
                   <text class="tiny muted">凶煞：{{ xiongShaText(item) }}</text>
                   <view class="zeri-schools">

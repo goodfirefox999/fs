@@ -9,6 +9,7 @@
 
 import type { DayEvaluation } from '@core/zeri/evaluate'
 import { STANCE_LABELS, partitionDasha } from '@core/zeri/dasha'
+import { luckyHourText } from '@core/zeri/facts'
 import { RULE_PACK_VERSION } from '@core/zeri/version'
 import { CONSENSUS_LABEL, PRINT_HINT, REPORT_CSS, TENDENCY_LABEL, escapeHtml, evidenceTag, renderAttribution } from './shared'
 
@@ -128,6 +129,7 @@ export function renderReportHtml(evaluation: DayEvaluation, meta: ReportMeta): s
       <tr><th>建除 / 值神</th><td>${escapeHtml(facts.zhiXing)}日 · ${escapeHtml(facts.tianShen)}（${escapeHtml(facts.tianShenType)}${escapeHtml(facts.tianShenLuck)}）</td></tr>
       <tr><th>二十八宿</th><td>${escapeHtml(facts.xiu)}（${escapeHtml(facts.xiuLuck)}）</td></tr>
       <tr><th>冲煞</th><td>冲${escapeHtml(facts.chongShengXiao)} · 煞${escapeHtml(facts.sha)}</td></tr>
+      <tr><th>吉时</th><td>${escapeHtml(luckyHourText(evaluation.luckyHourDetails))}</td></tr>
       ${meta.windowNote ? `<tr><th>扫描窗口</th><td>${escapeHtml(meta.windowNote)}</td></tr>` : ''}
     </tbody>
   </table>

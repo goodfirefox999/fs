@@ -22,12 +22,14 @@ export const ANALYSIS_NOTES: AnalysisNote[] = [
     basis: 'src/core/utils/date.ts（liChunOfYear、yearGanZhiForDate）',
   },
   {
-    title: '真太阳时未接入日时柱',
+    title: '真太阳时只用于天星与吉时换算',
     text:
-      '真太阳时校正函数已实现，但当前未接入日柱与时柱计算；只有天星派按经度换算太阳时，' +
-      '未提供经度时按东经 120° 处理。',
+      '日柱与时柱仍按钟表时间判定，未接入真太阳时；真太阳时只用于两处：' +
+      '天星派太阳位置（填了经度用真实经度，留空按东经 120°），以及吉时钟表时间换算' +
+      '（时辰按真太阳时划分，钟表时间＝真太阳时 − offset，offset 为地方平时修正加均时差；' +
+      '未填经度时不换算，只显示时支并注明）。',
     basis:
-      'src/core/zeri/facts.ts（trueSolarMinutes 已定义、全仓无调用）、' +
+      'src/core/zeri/facts.ts（trueSolarMinutes、luckyHourDetailsOf）、' +
       'src/core/zeri/packs/tianxing.ts（longitudeDeg ?? 120）',
   },
   {

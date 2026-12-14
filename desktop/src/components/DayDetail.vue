@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { DayEvaluation } from '@core/zeri/evaluate'
+import { luckyHourText } from '@core/zeri/facts'
 import { STANCE_LABELS, guidanceFor, partitionDasha } from '@core/zeri/dasha'
 import { SCHOOL_LABELS, type DashaHit, type SchoolResult } from '@core/zeri/types'
 import { THREE_LUCKY_STARS, dongGongStarOf } from '@core/zeri/tables/donggong'
@@ -48,6 +49,8 @@ const CONSUSUS: Record<string, string> = {
 }
 
 const facts = computed(() => props.evaluation?.facts ?? null)
+/** 吉时行：统一走核心层换算（未填经度时只显示时支并注明未换算） */
+const luckyHoursText = computed(() => luckyHourText(props.evaluation?.luckyHourDetails ?? []))
 const dasha = computed(() => props.evaluation?.dasha ?? null)
 const schools = computed(() => props.evaluation?.schools ?? [])
 const doushou = computed(() => props.evaluation?.doushou ?? null)
@@ -291,7 +294,7 @@ function tone(school: SchoolResult): string {
           方位：喜{{ facts!.positions.xi }} 财{{ facts!.positions.cai }} 福{{ facts!.positions.fu }}
           阳贵{{ facts!.positions.yangGui }} 阴贵{{ facts!.positions.yinGui }} 胎{{ facts!.positions.tai }}
         </p>
-        <p class="src">吉时：{{ facts!.luckyHours.join('、') || '未注' }}</p>
+        <p class="src">吉时：{{ luckyHoursText }}</p>
         <p class="note">
           民俗日程参考，不替代施工、地质、消防、审批与安全评估；涉及立向与安葬事项请用实体罗盘与专业人士现场复核。
         </p>

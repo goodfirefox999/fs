@@ -16,7 +16,7 @@ import { snapshotOf } from './archive/snapshot'
 import { renderReportHtml } from './report/html'
 import { renderWindowReportHtml } from './report/window'
 import { buildPaipanReport } from '@core/paipan'
-import { createState, toEvaluationInput, toQuery, type DayCell, type WorkbenchState } from './workbench'
+import { applyStateTo, createState, toEvaluationInput, toQuery, type DayCell, type WorkbenchState } from './workbench'
 
 const state = createState()
 const result = ref<ZeRiResult | null>(null)
@@ -59,7 +59,8 @@ onMounted(() => {
 /** 载入档案：就地覆盖 reactive 状态，保持 ControlPanel 的引用不失效。 */
 function applyState(next: WorkbenchState) {
   suppressAutosave = true
-  Object.assign(state, next)
+  // 先铺默认值再覆盖：旧档案缺字段时不得残留上一会话的值（经度会污染哈希与天星结果）
+  applyStateTo(state, next)
   module.value = 'zeri'
   requestScan()
   // state 的 watch 是异步调度，下一个 tick 后解除抑制

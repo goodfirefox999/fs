@@ -31,6 +31,8 @@ export interface ReportOptions {
   zeri?: ZeRiItem[]
   /** 直接传入完整扫描结果：报告据此给出排除计数、逐日排除记录与三档 */
   zeriResult?: ZeRiResult
+  /** 经度（东经，度）；留空＝未提供，天星按 120°、吉时不换算钟表时间 */
+  longitudeDeg?: number | null
   zeriStart?: string
   zeriDays?: number
   zeriMax?: number
@@ -63,7 +65,8 @@ export function zeriQueryForArchive(
   archive: Archive,
   startDate: string,
   daysCount: number,
-  maxResults = 8
+  maxResults = 8,
+  longitudeDeg: number | null = null,
 ): ZeRiQuery {
   const { sitting, sittingDeg } = sittingFacingOf(archive)
   const familyBirths =
@@ -85,6 +88,8 @@ export function zeriQueryForArchive(
     sittingDeg: sittingDeg,
     eventYear: archive.eventYear,
     incomingDragon: archive.mode === 'YIN' ? archive.yin?.incomingDragon ?? null : null,
+    // 留空＝未提供：天星按东经 120°、吉时不换算钟表时间
+    longitudeDeg,
   }
 }
 
@@ -92,9 +97,10 @@ export function buildArchiveZeRi(
   archive: Archive,
   startDate = todayYmd(),
   daysCount = 90,
-  maxResults = 8
+  maxResults = 8,
+  longitudeDeg: number | null = null,
 ): ZeRiResult {
-  return buildZeRi(zeriQueryForArchive(archive, startDate, daysCount, maxResults))
+  return buildZeRi(zeriQueryForArchive(archive, startDate, daysCount, maxResults, longitudeDeg))
 }
 
 function annualWarnings(archive: Archive, report: Report): ReportWarning[] {
@@ -244,7 +250,8 @@ export function buildReport(archive: Archive, options: ReportOptions = {}): Repo
           archive,
           options.zeriStart ?? anchor,
           options.zeriDays ?? 90,
-          options.zeriMax ?? 8
+          options.zeriMax ?? 8,
+          options.longitudeDeg ?? null
         ))
   const zeri = options.zeri ?? scan?.items ?? []
 

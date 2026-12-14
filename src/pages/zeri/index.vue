@@ -14,8 +14,10 @@ import {
 } from '@/core/engines/explain'
 import type { SchoolResult } from '@/core/zeri/types'
 import { zeriCategoryOf, zeriQueryForArchive } from '@/core/engines/report'
+import { luckyHourText, parseLongitude } from '@/core/zeri/facts'
 import { addDays, todayYmd } from '@/core/utils/date'
 import { useArchiveStore } from '@/stores/archive'
+import { useAppStore } from '@/stores/app'
 import { modeLabel, sittingFacingText } from '@/utils/display'
 import AppHeader from '@/components/AppHeader.vue'
 
@@ -27,6 +29,12 @@ interface CategoryOption {
 }
 
 const archiveStore = useArchiveStore()
+const appStore = useAppStore()
+/** 经度：留空＝未提供；非法一律报错且不写进设置，不得进入查询 */
+const longitudeText = ref(
+  appStore.settings.longitudeDeg === null ? '' : String(appStore.settings.longitudeDeg)
+)
+const longitudeError = ref('')
 const archiveId = ref('')
 const category = ref<ZeRiCategory>('YANG_RUZHAI')
 const startDate = ref(todayYmd())
@@ -89,6 +97,7 @@ const advancedCount = computed(() => {
   let count = 0
   if (hourBranch.value) count++
   if (displayLimit.value !== 20) count++
+  if (appStore.settings.longitudeDeg !== null) count++
   if (includeConstruction.value) count++
   if (sanShaMode.value !== 'year_month') count++
   if (chongSangMode.value !== 'reject') count++
@@ -153,7 +162,8 @@ function execute() {
           archive.value!,
           addDays(startDate.value, chunkIndex * CHUNK_DAYS),
           chunkDays,
-          displayLimit.value
+          displayLimit.value,
+          appStore.settings.longitudeDeg
         )
         query.category = category.value
         query.hourBranch = hourBranch.value || null
@@ -278,6 +288,19 @@ function setFlag(key: 'onlyHuangDao' | 'avoidXiuXiong' | 'includeConstruction') 
 
 function toggleDetail(date: string) {
   expanded.value = { ...expanded.value, [date]: !expanded.value[date] }
+}
+
+/** 经度提交：留空＝未提供；非法只报错，不改设置、不触发重扫。 */
+function commitLongitude() {
+  const parsed = parseLongitude(longitudeText.value)
+  if (!parsed.ok) {
+    longitudeError.value = parsed.error
+    return
+  }
+  longitudeError.value = ''
+  if (appStore.settings.longitudeDeg === parsed.value) return
+  appStore.setSettings({ longitudeDeg: parsed.value })
+  scheduleRun()
 }
 
 function schoolKey(date: string, school: string) {
@@ -569,6 +592,22 @@ function createArchive() {
               >
                 <view class="mini-select">{{ hourOptions[hourIndex]?.label }}<text class="mini-select-arrow">⌄</text></view>
               </picker>
+            </view>
+
+            <view class="advanced-row is-stacked">
+              <view class="advanced-copy">
+                <text class="advanced-title">经度（东经，可选）</text>
+                <text class="advanced-hint">用于天星太阳位置与吉时换算；留空＝未提供</text>
+              </view>
+              <input
+                v-model="longitudeText"
+                class="mini-input"
+                type="digit"
+                placeholder="留空＝未提供"
+                @blur="commitLongitude"
+              />
+              <text v-if="longitudeError" class="advanced-error">{{ longitudeError }}</text>
+              <text class="advanced-hint">示例：成都 104.1、乌鲁木齐 87.6、北京 116.4</text>
             </view>
 
             <view class="advanced-row">
@@ -944,9 +983,9 @@ function createArchive() {
                     喜 {{ item.positions.xi }} · 财 {{ item.positions.cai }} · 福 {{ item.positions.fu }} · 阳贵 {{ item.positions.yangGui }} · 阴贵 {{ item.positions.yinGui }}
                   </text>
                 </view>
-                <view v-if="item.luckyHours.length" class="text-row">
+                <view v-if="item.luckyHourDetails.length" class="text-row">
                   <text class="text-row-label">参考时辰</text>
-                  <text class="text-row-value">{{ item.luckyHours.join(' · ') }}</text>
+                  <text class="text-row-value">{{ luckyHourText(item.luckyHourDetails) }}</text>
                 </view>
               </view>
 
@@ -1728,6 +1767,23 @@ function createArchive() {
   color: var(--muted);
   font-size: 22rpx;
   line-height: 1.4;
+}
+
+.mini-input {
+  width: 100%;
+  padding: 12rpx 14rpx;
+  border: 1rpx solid var(--line);
+  border-radius: 10rpx;
+  color: var(--ink);
+  font-size: 24rpx;
+  background: var(--surface);
+}
+
+.advanced-error {
+  display: block;
+  color: var(--accent-deep);
+  font-size: 22rpx;
+  line-height: 1.5;
 }
 
 .mini-select {

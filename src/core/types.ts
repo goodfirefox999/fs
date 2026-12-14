@@ -367,7 +367,10 @@ export interface ZeRiItem {
   tianShen: string
   pengZu: string[]
   positions: AuspiciousPositions
+  /** 吉时时支名（保留兼容）；钟表时间一律走 luckyHourDetails，不在这里另算 */
   luckyHours: string[]
+  /** 吉时换算明细：时支 + 真太阳时时段 + 北京时间钟表区间（未填经度时不换算） */
+  luckyHourDetails: LuckyHourDetail[]
   score: number
   /** 五派并列原始输出（仲裁层不合并） */
   schools: SchoolResult[]
@@ -387,6 +390,28 @@ export interface ZeRiWarnedHit {
   name: string
   reason: string
   stance?: DashaStance
+}
+
+/**
+ * 一条吉时的换算明细。
+ *
+ * 时辰按真太阳时划分（子时 23:00–01:00，余类推）；钟表时间 = 真太阳时 − offset，
+ * offset 由 `trueSolarMinutes` 给出（地方平时修正 + 均时差），全仓只此一处算法。
+ * 未提供经度时 `converted` 为假，钟表区间为空，界面只显示时支并注明未换算。
+ */
+export interface LuckyHourDetail {
+  branch: string
+  /** 「午时」 */
+  label: string
+  /** 真太阳时时段，如「11:00–13:00」；跨午夜时标注「次日」 */
+  trueSolarRange: string
+  /** 北京时间起点，如「12:04」；未换算为 null */
+  clockStart: string | null
+  clockEnd: string | null
+  /** 钟表起点相对候选日的日期偏移：−1 前一日 / 0 当日 / 1 次日 */
+  startDayShift: -1 | 0 | 1
+  endDayShift: -1 | 0 | 1
+  converted: boolean
 }
 
 export interface AuspiciousPositions {

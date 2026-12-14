@@ -40,6 +40,8 @@ export interface WorkbenchState {
   onlyHuangDao: boolean
   avoidXiuXiong: boolean
   yaoOrder: 'ASC' | 'DESC'
+  /** 经度（东经，度）；null＝未提供，天星按 120°、吉时不换算钟表时间 */
+  longitudeDeg: number | null
 }
 
 function today(): string {
@@ -67,7 +69,18 @@ export function createState(): WorkbenchState {
     onlyHuangDao: false,
     avoidXiuXiong: false,
     yaoOrder: 'ASC',
+    longitudeDeg: null,
   })
+}
+
+/**
+ * 把档案状态覆盖进当前工作台状态。
+ *
+ * 必须先铺默认值再覆盖：`Object.assign(state, next)` 在 next 缺字段时会把上一会话的值留下，
+ * 旧档案（无经度）加载后经度会残留，污染 inputHash 与天星结果。
+ */
+export function applyStateTo(state: WorkbenchState, next: WorkbenchState): void {
+  Object.assign(state, createState(), next)
 }
 
 function births(rows: PersonRow[]): BirthInfo[] {
@@ -100,6 +113,7 @@ export function toQuery(state: WorkbenchState): ZeRiQuery {
     onlyHuangDao: state.onlyHuangDao,
     avoidXiuXiong: state.avoidXiuXiong,
     yaoOrder: state.yaoOrder,
+    longitudeDeg: state.longitudeDeg,
   }
 }
 
@@ -122,5 +136,6 @@ export function toEvaluationInput(
     includesConstruction: state.includesConstruction,
     folkPolicy: state.folkMode,
     yaoOrder: state.yaoOrder,
+    longitudeDeg: state.longitudeDeg,
   }
 }

@@ -12,12 +12,25 @@ export interface AppSettings {
   city: string
   declination: number
   northType: NorthType
+  /** 经度（东经，度）；null＝未提供，天星按 120°、吉时不换算钟表时间 */
+  longitudeDeg: number | null
 }
 
 const defaultSettings: AppSettings = {
   city: '',
   declination: 0,
   northType: 'MAGNETIC',
+  longitudeDeg: null,
+}
+
+/** 旧设置没有经度字段：读回时补 null，不把 undefined 带进查询。 */
+function loadSettings(): AppSettings {
+  const stored = readStorage<Partial<AppSettings>>(STORAGE_KEYS.settings, {})
+  const longitudeDeg =
+    typeof stored.longitudeDeg === 'number' && Number.isFinite(stored.longitudeDeg)
+      ? stored.longitudeDeg
+      : null
+  return { ...defaultSettings, ...stored, longitudeDeg }
 }
 
 export const useAppStore = defineStore('app', {
@@ -26,7 +39,7 @@ export const useAppStore = defineStore('app', {
     contentLoading: false,
     contentError: '',
     entitlements: readStorage<Record<string, boolean>>(STORAGE_KEYS.entitlements, {}),
-    settings: readStorage<AppSettings>(STORAGE_KEYS.settings, defaultSettings),
+    settings: loadSettings(),
   }),
   getters: {
     unlockedIds(state): string[] {

@@ -10,6 +10,7 @@ import type { ZeRiResult } from '@core/types'
 import type { PaipanReport } from '@core/paipan'
 import { RULE_PACK_VERSION } from '@core/zeri/version'
 import { EXCLUDED_STAGE_LABELS } from '@core/engines/tiers'
+import { luckyHourText } from '@core/zeri/facts'
 import { PRINT_HINT, REPORT_CSS, TENDENCY_LABEL, escapeHtml, evidenceTag, renderAttribution, tendencySummary } from './shared'
 
 export interface WindowReportMeta {
@@ -99,9 +100,20 @@ export function renderWindowReportHtml(result: ZeRiResult, meta: WindowReportMet
     )
     .join('')
 
+  const luckyRows = items
+    .map(
+      (item) => `
+      <tr>
+        <td class="serif">${escapeHtml(item.solarDate)}</td>
+        <td class="serif">${escapeHtml(item.ganZhi)}日</td>
+        <td>${escapeHtml(luckyHourText(item.luckyHourDetails))}</td>
+      </tr>`,
+    )
+    .join('')
+
   const paipanSection = meta.paipan
     ? `
-  <h2>七、排盘（同一坐向）</h2>
+  <h2>八、排盘（同一坐向）</h2>
   <p class="note">四派回答的不是同一个问题，并列展示，不做跨派合并。</p>
   ${meta.paipan.schools
     .map(
@@ -231,9 +243,22 @@ export function renderWindowReportHtml(result: ZeRiResult, meta: WindowReportMet
       : '<p class="note">本窗口没有被排除的日子。</p>'
   }
 
+  <h2>七、吉时换算<span class="count">${items.length} 天</span></h2>
+  ${
+    items.length
+      ? `<table class="grid">
+    <thead>
+      <tr><th>日期</th><th>日干支</th><th>吉时</th></tr>
+    </thead>
+    <tbody>${luckyRows}</tbody>
+  </table>
+  <p class="note">时辰按真太阳时划分，钟表时间＝真太阳时 − offset（地方平时修正＋均时差）；未填经度时只显示时支，不换算。</p>`
+      : '<p class="note">本窗口没有候选日，无吉时可列。</p>'
+  }
+
   ${paipanSection}
 
-  <h2>${meta.paipan ? '八' : '七'}、说明与边界</h2>
+  <h2>${meta.paipan ? '九' : '八'}、说明与边界</h2>
   <ul>
     <li>本报告为传统规则整理与筛选工具输出，<strong>不构成工程安全、结构鉴定、医疗、法律或规划意见</strong>。</li>
     <li>不承诺准确率；候选日仅表示「未触达本规则集所列禁忌」，不等于适宜施工或必吉。</li>

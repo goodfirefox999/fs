@@ -236,6 +236,7 @@ export function buildZeRi(query: ZeRiQuery): ZeRiResult {
       pengZu: facts.pengZu,
       positions,
       luckyHours: facts.luckyHours,
+      luckyHourDetails: evaluation.luckyHourDetails,
       score,
       schools: evaluation.schools,
       conflicts: evaluation.arbitration.conflicts,

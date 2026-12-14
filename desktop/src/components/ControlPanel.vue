@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { SHAN_24_LIST, branchOfMountain, getMountain, resolveMountain } from '@core/constants/shan24'
 import { ZHI } from '@core/constants/nayin60'
+import { parseLongitude } from '@core/zeri/facts'
 import type { ZeRiCategory } from '@core/types'
 import type { WorkbenchState } from '../workbench'
 
@@ -78,6 +79,28 @@ function commitDeg() {
 
 function addDeceased() {
   props.state.deceased.push({ label: `仙命${props.state.deceased.length + 1}`, date: '', gender: 'M' })
+}
+
+/** 经度输入：留空＝未提供；非法一律报错且不写进 state，不得进入查询。 */
+const longitudeText = ref(props.state.longitudeDeg === null ? '' : String(props.state.longitudeDeg))
+const longitudeError = ref('')
+watch(
+  () => props.state.longitudeDeg,
+  (value) => {
+    longitudeText.value = value === null ? '' : String(value)
+    longitudeError.value = ''
+  },
+)
+
+function commitLongitude() {
+  const parsed = parseLongitude(longitudeText.value)
+  if (!parsed.ok) {
+    longitudeError.value = parsed.error
+    return
+  }
+  longitudeError.value = ''
+  props.state.longitudeDeg = parsed.value
+  emit('scan')
 }
 </script>
 
@@ -175,6 +198,23 @@ function addDeceased() {
         <select id="hour" v-model="state.hourBranch" class="select">
           <option v-for="item in hourBranches" :key="item" :value="item">{{ item ? `${item}时` : '不指定' }}</option>
         </select>
+      </div>
+      <div class="field" style="margin-top: 10px">
+        <label class="field-label" for="lon">经度（东经，可选；用于天星太阳位置与吉时换算）</label>
+        <input
+          id="lon"
+          v-model="longitudeText"
+          class="input"
+          type="text"
+          inputmode="decimal"
+          placeholder="留空＝未提供"
+          @change="commitLongitude"
+        />
+        <p v-if="longitudeError" class="tip error">{{ longitudeError }}</p>
+        <p class="tip">
+          留空＝未提供：天星按东经 120° 计算，吉时只显示时支、不换算钟表时间。
+          示例：成都 104.1、乌鲁木齐 87.6、北京 116.4。
+        </p>
       </div>
     </section>
 
@@ -343,6 +383,10 @@ function addDeceased() {
   color: var(--muted);
   font-size: 11px;
   line-height: 1.6;
+}
+
+.tip.error {
+  color: var(--clay);
 }
 
 .switch-list {

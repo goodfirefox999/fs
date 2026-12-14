@@ -2,10 +2,10 @@
  * 择日评估主流程：Layer 1–2 事实 → Layer 3 大煞排除 → 五派并列评分 → Layer 5 仲裁。
  * reject 命中后不再进入评分，但排除原因原样保留。
  */
-import type { BirthInfo, SanShaLevel, ZeRiCategory } from '../types'
+import type { BirthInfo, LuckyHourDetail, SanShaLevel, ZeRiCategory } from '../types'
 import { effectiveYearOfBirth, ganZhiOfYear } from '../utils/date'
 import { nayinOfGanZhi } from '../constants/nayin60'
-import { buildFacts, contextFor, type SubjectInfo, type ZeriContext } from './facts'
+import { buildFacts, contextFor, luckyHourDetailsOf, type SubjectInfo, type ZeriContext } from './facts'
 import {
   ALWAYS_WARN_DASHA,
   FOLK_DASHA_RULE_IDS,
@@ -55,6 +55,8 @@ export interface DayEvaluation {
    * 吉凶强度未考证（贪狼/廉贞各本不一），故只给星名与生克，不给合议结论。
    */
   doushou: DouShouResult
+  /** 吉时换算明细（时支 + 真太阳时时段 + 北京时间区间）；未提供经度时不换算 */
+  luckyHourDetails: LuckyHourDetail[]
 }
 
 export function subjectInfoOf(label: string, birth: BirthInfo): SubjectInfo | null {
@@ -160,5 +162,6 @@ export function evaluateDay(input: DayEvaluationInput): DayEvaluation {
     schools,
     arbitration: arbitrate(schools, dasha, input.category),
     doushou: evaluateDouShou(facts, ctx),
+    luckyHourDetails: luckyHourDetailsOf(facts, ctx.longitudeDeg),
   }
 }

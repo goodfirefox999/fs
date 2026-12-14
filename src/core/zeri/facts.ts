@@ -2,7 +2,7 @@
  * Layer 1–2：预处理与历法事实层。
  * 只产出可核验的「事实」，不产出吉凶结论；五派规则包只能读这里的字段。
  */
-import type { FiveElement, ZeRiCategory } from '../types'
+import type { FiveElement, LuckyHourDetail, ZeRiCategory } from '../types'
 import {
   ELEMENT_KE,
   ELEMENT_SHENG,
@@ -306,6 +306,136 @@ export function trueSolarMinutes(
   const { equationOfTimeMinutes } = solarLongitude(date)
   const offset = localMean + equationOfTimeMinutes
   return { offset, value: clockMinutes + offset }
+}
+
+/** 经度合法范围（东经，度）：中国最西约 73°、最东约 135°，取 70–140 留余量。 */
+export const LONGITUDE_MIN = 70
+export const LONGITUDE_MAX = 140
+
+export type LongitudeParse =
+  | { ok: true; value: number | null }
+  | { ok: false; error: string }
+
+/**
+ * 解析经度输入文本。
+ *
+ * 留空＝未提供（null），保持现状行为；非法一律报错，不截断、不静默改写——
+ * 超范围被悄悄夹到边界会让用户以为填对了。统一保留一位小数。
+ */
+export function parseLongitude(text: string): LongitudeParse {
+  const trimmed = text.trim()
+  if (!trimmed) return { ok: true, value: null }
+  if (!/^\d+(\.\d+)?$/.test(trimmed)) {
+    return { ok: false, error: '经度须为东经度数（数字，可带一位小数），例如 104.1' }
+  }
+  const value = Number(trimmed)
+  if (!Number.isFinite(value)) return { ok: false, error: '经度不是有效数字' }
+  if (value < LONGITUDE_MIN || value > LONGITUDE_MAX) {
+    return {
+      ok: false,
+      error: `经度需在东经 ${LONGITUDE_MIN}°–${LONGITUDE_MAX}° 之间（覆盖中国全境），请核对后重填`,
+    }
+  }
+  return { ok: true, value: Math.round(value * 10) / 10 }
+}
+
+/** 时辰在真太阳时下的起点（分钟，自当日 00:00 起算）；子时跨午夜，起点在 23:00。 */
+const BRANCH_TRUE_SOLAR_START: Record<string, number> = {
+  子: 23 * 60,
+  丑: 1 * 60,
+  寅: 3 * 60,
+  卯: 5 * 60,
+  辰: 7 * 60,
+  巳: 9 * 60,
+  午: 11 * 60,
+  未: 13 * 60,
+  申: 15 * 60,
+  酉: 17 * 60,
+  戌: 19 * 60,
+  亥: 21 * 60,
+}
+
+const MINUTES_PER_DAY = 24 * 60
+const SHIFT_LABEL: Record<number, string> = { [-1]: '前一日 ', 0: '', 1: '次日 ' }
+
+function clockOf(minutes: number): { clock: string; shift: -1 | 0 | 1 } {
+  const rounded = Math.round(minutes)
+  const shift = Math.floor(rounded / MINUTES_PER_DAY)
+  const inDay = ((rounded % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY
+  const hh = String(Math.floor(inDay / 60)).padStart(2, '0')
+  const mm = String(inDay % 60).padStart(2, '0')
+  const clamped = (shift < 0 ? -1 : shift > 0 ? 1 : 0) as -1 | 0 | 1
+  return { clock: `${hh}:${mm}`, shift: clamped }
+}
+
+/**
+ * 吉时换算明细：时支 + 真太阳时时段 + 北京时间钟表区间。
+ *
+ * offset 一律取自 `trueSolarMinutes`，不另写一套均时差；钟表时间 = 真太阳时 − offset。
+ * 未提供经度时不换算（`converted` 为假），界面只显示时支并注明，避免冒充当地时间。
+ * 跨午夜时两端各自带日期偏移，不会出现「结束早于开始」的裸区间。
+ */
+export function luckyHourDetailsOf(
+  facts: DayFacts,
+  longitudeDeg: number | null,
+): LuckyHourDetail[] {
+  const offset =
+    longitudeDeg === null ? null : trueSolarMinutes(0, longitudeDeg, facts.date).offset
+  const details: LuckyHourDetail[] = []
+  for (const entry of facts.luckyHours) {
+    const branch = entry.replace('时', '')
+    const start = BRANCH_TRUE_SOLAR_START[branch]
+    // 不认识的时支直接跳过，不编区间
+    if (start === undefined) continue
+    const end = start + 120
+    const trueStart = clockOf(start)
+    const trueEnd = clockOf(end)
+    const trueSolarRange =
+      `${trueStart.clock}–` +
+      `${trueEnd.shift === trueStart.shift ? '' : SHIFT_LABEL[trueEnd.shift]}${trueEnd.clock}`
+    if (offset === null) {
+      details.push({
+        branch,
+        label: `${branch}时`,
+        trueSolarRange,
+        clockStart: null,
+        clockEnd: null,
+        startDayShift: 0,
+        endDayShift: 0,
+        converted: false,
+      })
+      continue
+    }
+    const clockStart = clockOf(start - offset)
+    const clockEnd = clockOf(end - offset)
+    details.push({
+      branch,
+      label: `${branch}时`,
+      trueSolarRange,
+      clockStart: clockStart.clock,
+      clockEnd: clockEnd.clock,
+      startDayShift: clockStart.shift,
+      endDayShift: clockEnd.shift,
+      converted: true,
+    })
+  }
+  return details
+}
+
+/** 吉时行文案：拼装只此一处，择日页、报告页与桌面端共用。 */
+export function luckyHourText(details: LuckyHourDetail[]): string {
+  if (!details.length) return '未注'
+  return details
+    .map((detail) => {
+      if (!detail.converted) return `${detail.label}（未填经度，未换算钟表时间）`
+      const start = `${SHIFT_LABEL[detail.startDayShift]}${detail.clockStart}`
+      const end =
+        detail.endDayShift === detail.startDayShift
+          ? `${detail.clockEnd}`
+          : `${SHIFT_LABEL[detail.endDayShift]}${detail.clockEnd}`
+      return `${detail.label}（北京时间约 ${start}–${end}）`
+    })
+    .join('；')
 }
 
 export function facingOf(mountName: string): MountainMeta {

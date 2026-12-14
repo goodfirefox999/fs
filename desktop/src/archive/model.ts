@@ -11,11 +11,16 @@
 import { canonicalize, sha256Hex, type EvaluationSnapshot } from '@core/archive'
 import { SHAN_NAMES } from '@core/constants/shan24'
 import { ZHI } from '@core/constants/nayin60'
+import { LONGITUDE_MAX, LONGITUDE_MIN } from '@core/zeri/facts'
 import { RULE_PACK_VERSION } from '@core/zeri/version'
 import { createState, type PersonRow, type WorkbenchState } from '../workbench'
 
-/** 当前工作台档案版本。字段增删一律升位并补迁移，不偷偷加可选字段。 */
-export const WORKBENCH_SCHEMA_VERSION = 1
+/**
+ * 当前工作台档案版本。字段增删一律升位并补迁移，不偷偷加可选字段。
+ *
+ * v2：state 新增 `longitudeDeg`（经度，可为 null）；v1 档案迁移时补 null。
+ */
+export const WORKBENCH_SCHEMA_VERSION = 2
 
 export interface WorkbenchArchive {
   id: string
@@ -41,7 +46,7 @@ export interface WorkbenchArchive {
  * 不包含 `id` / `title` / 时间戳：改个名字不该让 hash 变。
  */
 export function workbenchInputPayload(state: WorkbenchState): Record<string, unknown> {
-  return {
+  const payload: Record<string, unknown> = {
     category: state.category,
     mountShan: state.mountShan,
     sittingDeg: state.sittingDeg,
@@ -60,6 +65,12 @@ export function workbenchInputPayload(state: WorkbenchState): Record<string, unk
     avoidXiuXiong: state.avoidXiuXiong,
     yaoOrder: state.yaoOrder,
   }
+  // 经度只有填了才进 payload：留空与 v1 旧档案的 payload 逐字节相同，哈希不变、旧快照保留；
+  // 填了经度天星结果可能变，哈希必须能区分。
+  if (state.longitudeDeg !== null && state.longitudeDeg !== undefined) {
+    payload.longitudeDeg = state.longitudeDeg
+  }
+  return payload
 }
 
 /**
@@ -198,6 +209,25 @@ function normalizeDeg(value: number): number {
   return rounded === 360 ? 0 : rounded
 }
 
+/** 经度：缺省 null（未提供）；越界一律报错，不截断。 */
+function normalizeLongitude(value: unknown): number | null {
+  if (value === undefined || value === null || value === '') return null
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new WorkbenchArchiveError('经度必须是有限数字')
+  }
+  if (value < LONGITUDE_MIN || value > LONGITUDE_MAX) {
+    throw new WorkbenchArchiveError(
+      `经度需在东经 ${LONGITUDE_MIN}°–${LONGITUDE_MAX}° 之间：${JSON.stringify(value)}`,
+    )
+  }
+  return Math.round(value * 10) / 10
+}
+
+/** v1 → v2：state 补 `longitudeDeg`（缺省 null，保持「未提供」语义）。 */
+export function migrateStateV1ToV2(rawState: Record<string, unknown>): Record<string, unknown> {
+  return { ...rawState, longitudeDeg: rawState.longitudeDeg ?? null }
+}
+
 /**
  * 外部 JSON（导入文件、手工改过的存档）进入工作台前的最后一道闸门。
  * 缺省字段按当前默认值补齐；类型或取值不合法直接报错，不把畸形数据灌进界面。
@@ -262,6 +292,7 @@ export function normalizeWorkbenchState(raw: unknown): WorkbenchState {
     onlyHuangDao: pickBool(record.onlyHuangDao, defaults.onlyHuangDao, '只看黄道'),
     avoidXiuXiong: pickBool(record.avoidXiuXiong, defaults.avoidXiuXiong, '避开宿凶'),
     yaoOrder: pickEnum(record.yaoOrder, ['ASC', 'DESC'] as const, defaults.yaoOrder, '爻位顺序'),
+    longitudeDeg: normalizeLongitude(record.longitudeDeg),
   }
 }
 
@@ -320,8 +351,9 @@ export function migrateWorkbenchArchive(raw: unknown): WorkbenchArchive {
     throw new WorkbenchArchiveError('档案缺少 state')
   }
 
-  // v1 无需变换；但外部导入的 JSON 必须过结构校验，缺省元数据按当前版本补齐
-  const state = normalizeWorkbenchState(record.state)
+  // v1 补经度字段后与 v2 同形；外部导入的 JSON 仍须过结构校验，缺省元数据按当前版本补齐
+  const rawState = record.state as Record<string, unknown>
+  const state = normalizeWorkbenchState(version === 1 ? migrateStateV1ToV2(rawState) : rawState)
   const id =
     typeof record.id === 'string' && /^[\w-]{1,64}$/.test(record.id) ? record.id : makeArchiveId()
   const title =

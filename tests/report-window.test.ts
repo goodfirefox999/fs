@@ -99,19 +99,19 @@ describe('窗口报告内嵌排盘', () => {
     members: [{ relation: '主命1', birth: { date: '1975-06-01', gender: 'M' } }],
   })
 
-  it('有排盘时出第七节，四派并列', () => {
+  it('有排盘时出第八节，四派并列', () => {
     const html = renderWindowReportHtml(result, { ...META, paipan })
-    expect(html).toContain('排盘（同一坐向）')
+    expect(html).toContain('八、排盘（同一坐向）')
     for (const label of ['八宅', '玄空飞星', '流年紫白', '仙命']) {
       expect(html, `排盘节缺少「${label}」`).toContain(label)
     }
-    expect(html).toContain('八、说明与边界')
+    expect(html).toContain('九、说明与边界')
   })
 
   it('无排盘时不出该节，章节编号顺延', () => {
     const html = renderWindowReportHtml(result, META)
     expect(html).not.toContain('排盘（同一坐向）')
-    expect(html).toContain('七、说明与边界')
+    expect(html).toContain('八、说明与边界')
   })
 })
 
@@ -145,6 +145,28 @@ describe('窗口报告：三档与逐日排除', () => {
   it('仍然自包含：无外部脚本与样式', () => {
     expect(html).not.toMatch(/<script\s+src=/i)
     expect(html).not.toMatch(/<link[^>]+stylesheet/i)
+  })
+
+  it('含吉时换算节；未填经度时只显示时支并注明未换算', () => {
+    // 本用例默认窗口没有候选日，换一个确有候选日的窗口验证吉时行
+    const withCandidates = buildZeRi({
+      startDate: '2026-03-01',
+      daysCount: 60,
+      category: 'YANG_RUZHAI',
+      mountShan: '午',
+      eventYear: 2026,
+      familyBirths: [],
+      maxResults: 20,
+    })
+    expect(withCandidates.items.length).toBeGreaterThan(0)
+    const htmlWith = renderWindowReportHtml(withCandidates, {
+      ...META,
+      startDate: '2026-03-01',
+      daysCount: 60,
+    })
+    expect(html).toContain('七、吉时换算')
+    expect(htmlWith).toContain('未填经度，未换算钟表时间')
+    expect(htmlWith).toContain('钟表时间＝真太阳时 − offset')
   })
 })
 
