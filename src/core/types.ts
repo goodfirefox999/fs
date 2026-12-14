@@ -387,8 +387,51 @@ export interface AuspiciousPositions {
   yinGui: string
 }
 
+/** 排除阶段：前置大煞（硬排除）或附加条件（通书宜忌 / 黄道 / 宿吉） */
+export type ZeRiExclusionStage = 'DASHA' | 'EXTRA'
+
+/**
+ * 逐日排除记录：每个被排除的日子一条，日期唯一。
+ *
+ * 聚合的 `rejections` 只给「哪条规则排除了几天」，用户看不到「我定的这一天为什么被排除」。
+ * 这条记录补上逐日粒度；同一日命中多项时全部列出，不只留第一条。
+ */
+export interface ZeRiExcludedDay {
+  solarDate: string
+  weekDay: string
+  ganZhi: string
+  stage: ZeRiExclusionStage
+  /** 该日命中的全部原因，一句话一条 */
+  reasons: string[]
+}
+
+export type ZeRiTierKey = 'FIRST' | 'SECOND' | 'THIRD'
+
+/**
+ * 首选 / 次选 / 备选三档中的一档。
+ *
+ * 分档对象是全窗合格候选池（`ZeRiResult.pool`），不是展示子集（`items`）：
+ * 对展示子集分档会把「前 N 天里相对靠前」冒充成「全窗首选」。
+ */
+export interface ZeRiTier {
+  key: ZeRiTierKey
+  label: string
+  item: ZeRiItem
+  /** 一句取舍理由，只由已有字段拼装 */
+  reason: string
+  /** 次选 / 备选相对首选「差在哪」；首选为空串 */
+  gap: string
+}
+
 export interface ZeRiResult {
   items: ZeRiItem[]
+  /**
+   * 全窗合格候选池（日期升序，不受展示上限截断）。
+   *
+   * 分片计算时每片的 `items` 已被各自的 maxResults 截断，合并后拿不到全池；
+   * 三档必须基于全池重算，所以全池随结果一起返回。
+   */
+  pool: ZeRiItem[]
   /** 完整时间窗内实际扫描的天数，不受展示条数上限影响 */
   scanned: number
   rejected: number
@@ -403,7 +446,28 @@ export interface ZeRiResult {
   excludedByHuangDao: number
   excludedByXiu: number
   rejections: ZeRiRejection[]
+  /** 逐日排除记录（日期升序）；条数恒等于 rejected + unmatched */
+  excludedDays: ZeRiExcludedDay[]
+  /** 首选 / 次选 / 备选三档：全池排序后取前三，不足三档只出实际档数 */
+  tiers: ZeRiTier[]
+  /** 排序规则原文，供界面明示 */
+  tierRule: string
+  /** 合格候选不足 3 天时的原因说明；足够时为空串 */
+  tierNote: string
   notes: string[]
+}
+
+/** 报告页携带的择日扫描摘要；调用方只传候选列表时不存在 */
+export interface ZeRiSummary {
+  scanned: number
+  rejected: number
+  unmatched: number
+  eligible: number
+  truncated: boolean
+  excludedDays: ZeRiExcludedDay[]
+  tiers: ZeRiTier[]
+  tierRule: string
+  tierNote: string
 }
 
 export interface ReportWarning {
@@ -445,6 +509,11 @@ export interface Report {
   fenjin?: FenJinResolution
   yinMatch?: YinMatchResult
   zeri: ZeRiItem[]
+  /**
+   * 择日扫描摘要（排除计数、逐日排除记录、三档）。
+   * 调用方用 `options.zeri` 直接注入候选列表时不存在——报告页据此如实说明，不得假装已展示。
+   */
+  zeriSummary?: ZeRiSummary
   insights: PalaceInsight[]
   warnings: ReportWarning[]
   previewPalaces: PalaceId[]

@@ -119,6 +119,7 @@ describe('无候选窗口', () => {
   it('明确说「没有候选日」，而不是留空表', () => {
     const empty: ZeRiResult = {
       items: [],
+      pool: [],
       scanned: 10,
       rejected: 10,
       unmatched: 0,
@@ -138,6 +139,10 @@ describe('无候选窗口', () => {
           guidance: '本年岁破在午，坐午山兴工不可用',
         },
       ],
+      excludedDays: [],
+      tiers: [],
+      tierRule: '占位规则',
+      tierNote: '本窗无合格候选，三档为空。',
       notes: ['示例说明'],
     }
     const html = renderWindowReportHtml(empty, META)

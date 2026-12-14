@@ -5,6 +5,7 @@ import type { ZeRiCategory, ZeRiItem, ZeRiResult } from '@/core/types'
 import { BEHAVIOR_LABELS } from '@/core/constants/xieji'
 import { ZHI } from '@/core/constants/nayin60'
 import { buildZeRi, mergeZeRiResults, schoolTendencyLabel } from '@/core/engines/zeri'
+import { EXCLUDED_STAGE_LABELS } from '@/core/engines/tiers'
 import type { SchoolConflict, SchoolResult } from '@/core/zeri/types'
 import { zeriCategoryOf, zeriQueryForArchive } from '@/core/engines/report'
 import { addDays, todayYmd } from '@/core/utils/date'
@@ -32,6 +33,7 @@ const expanded = ref<Record<string, boolean>>({})
 const openSchools = ref<Record<string, boolean>>({})
 const advancedOpen = ref(false)
 const showAllRejections = ref(false)
+const showAllExcluded = ref(false)
 const notesOpen = ref(false)
 const hourBranch = ref('')
 const sanShaMode = ref<'year' | 'year_month' | 'all'>('year_month')
@@ -103,6 +105,12 @@ const categoryStats = computed(() => {
   if (!result.value) return '待排布'
   return result.value.truncated ? `候选池 ${result.value.eligible}` : `候选 ${result.value.items.length}`
 })
+/** 已排除的日子：默认前 12 条，可展开全部 */
+const EXCLUDED_PREVIEW = 12
+const visibleExcluded = computed(() => {
+  const all = result.value?.excludedDays ?? []
+  return showAllExcluded.value ? all : all.slice(0, EXCLUDED_PREVIEW)
+})
 
 onLoad((query) => {
   archiveId.value = String(query?.id ?? '') || archiveStore.currentId || ''
@@ -163,11 +171,13 @@ function execute() {
           expanded.value = {}
           openSchools.value = {}
           showAllRejections.value = false
+          showAllExcluded.value = false
           setTimeout(step, 0)
         } else {
           expanded.value = {}
           openSchools.value = {}
           showAllRejections.value = false
+          showAllExcluded.value = false
         }
       } catch (error) {
         uni.showToast({
@@ -681,6 +691,31 @@ function createArchive() {
             <text>候选池共 {{ result.eligible }} 天，当前仅展示 {{ result.items.length }} 天，未按「好坏」排序。</text>
           </view>
 
+          <view v-if="result.tiers.length" class="paper-card tier-card">
+            <view class="tier-head">
+              <text class="rejection-title serif">三档结论</text>
+              <text class="rejection-sub">
+                三档在全部 {{ result.eligible }} 天合格候选中按当前口径排序选取；原有候选列表仍按日期升序保留。
+              </text>
+              <text class="tier-rule">{{ result.tierRule }}</text>
+            </view>
+            <view
+              v-for="tier in result.tiers"
+              :key="tier.key"
+              class="tier-row"
+            >
+              <text class="tier-label">{{ tier.label }}</text>
+              <view class="tier-body">
+                <text class="tier-date">
+                  {{ tier.item.solarDate }} · {{ tier.item.weekDay }} · {{ tier.item.ganZhi }}日
+                </text>
+                <text class="tier-reason">{{ tier.reason }}</text>
+                <text v-if="tier.gap" class="tier-gap">差在：{{ tier.gap }}</text>
+              </view>
+            </view>
+            <text v-if="result.tierNote" class="tier-note">{{ result.tierNote }}</text>
+          </view>
+
           <view v-if="result.rejections.length" class="paper-card rejection-card">
             <view class="rejection-head" @click="showAllRejections = !showAllRejections">
               <view>
@@ -715,6 +750,42 @@ function createArchive() {
                 </view>
               </view>
             </view>
+          </view>
+
+          <view v-if="result.excludedDays.length" class="paper-card excluded-card">
+            <view class="excluded-head" @click="showAllExcluded = !showAllExcluded">
+              <view>
+                <text class="rejection-title serif">已排除的日子</text>
+                <text class="rejection-sub">
+                  共 {{ result.excludedDays.length }} 天；逐日列出命中的全部原因，同一日命中多项时全部列出
+                </text>
+              </view>
+              <text class="rejection-more">
+                {{ showAllExcluded ? '收起' : '全部' }}
+                <text class="toggle-arrow" :class="{ 'is-open': showAllExcluded }">⌄</text>
+              </text>
+            </view>
+            <view class="excluded-list">
+              <view
+                v-for="day in visibleExcluded"
+                :key="day.solarDate"
+                class="excluded-row"
+              >
+                <view class="excluded-row-top">
+                  <text class="excluded-date">
+                    {{ day.solarDate }} · {{ day.weekDay }} · {{ day.ganZhi }}日
+                  </text>
+                  <text class="excluded-stage">{{ EXCLUDED_STAGE_LABELS[day.stage] }}</text>
+                </view>
+                <text class="excluded-reasons">{{ day.reasons.join('；') }}</text>
+              </view>
+            </view>
+            <text
+              v-if="!showAllExcluded && result.excludedDays.length > EXCLUDED_PREVIEW"
+              class="excluded-more"
+            >
+              默认展示前 {{ EXCLUDED_PREVIEW }} 条，共 {{ result.excludedDays.length }} 条。
+            </text>
           </view>
 
           <view v-if="!result.items.length" class="paper-card empty-result">
@@ -844,6 +915,14 @@ function createArchive() {
                 <view class="text-row">
                   <text class="text-row-label">通书避项</text>
                   <text class="text-row-value">{{ item.dayJi.join(' · ') || '无记录' }}</text>
+                </view>
+                <view class="text-row">
+                  <text class="text-row-label">吉神</text>
+                  <text class="text-row-value">{{ item.jiShen.join(' · ') || '未注' }}</text>
+                </view>
+                <view class="text-row">
+                  <text class="text-row-label">凶煞</text>
+                  <text class="text-row-value">{{ item.xiongSha.join(' · ') || '未注' }}</text>
                 </view>
                 <view class="text-row">
                   <text class="text-row-label">贵人方位</text>
@@ -1919,6 +1998,141 @@ function createArchive() {
 
 .rejection-lucky {
   color: var(--gold);
+}
+
+/* ── 三档结论 ─────────────────────────────────────────────── */
+
+.tier-card {
+  margin-top: 0;
+  padding: 26rpx 28rpx;
+}
+
+.tier-head {
+  margin-bottom: 6rpx;
+}
+
+.tier-rule {
+  display: block;
+  margin-top: 8rpx;
+  color: var(--muted);
+  font-size: 20rpx;
+  line-height: 1.6;
+}
+
+.tier-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14rpx;
+  margin-top: 18rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx solid var(--line);
+}
+
+.tier-label {
+  flex-shrink: 0;
+  width: 64rpx;
+  padding: 4rpx 0;
+  border: 1rpx solid var(--line-gold);
+  border-radius: 6rpx;
+  color: var(--gold);
+  font-size: 22rpx;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.tier-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.tier-date {
+  display: block;
+  color: var(--ink);
+  font-size: 25rpx;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.tier-reason {
+  display: block;
+  margin-top: 4rpx;
+  color: var(--ink-2);
+  font-size: 22rpx;
+  line-height: 1.6;
+}
+
+.tier-gap {
+  display: block;
+  margin-top: 4rpx;
+  color: var(--accent-deep);
+  font-size: 21rpx;
+  line-height: 1.6;
+}
+
+.tier-note {
+  display: block;
+  margin-top: 16rpx;
+  color: var(--gold);
+  font-size: 21rpx;
+  line-height: 1.6;
+}
+
+/* ── 已排除的日子 ─────────────────────────────────────────── */
+
+.excluded-card {
+  padding: 26rpx 28rpx;
+}
+
+.excluded-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.excluded-list {
+  margin-top: 14rpx;
+}
+
+.excluded-row {
+  padding: 12rpx 0;
+  border-top: 1rpx solid var(--line);
+}
+
+.excluded-row-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.excluded-date {
+  color: var(--ink-2);
+  font-size: 23rpx;
+  line-height: 1.5;
+}
+
+.excluded-stage {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 20rpx;
+  line-height: 1.5;
+}
+
+.excluded-reasons {
+  display: block;
+  margin-top: 4rpx;
+  color: var(--ink-3);
+  font-size: 21rpx;
+  line-height: 1.6;
+}
+
+.excluded-more {
+  display: block;
+  margin-top: 10rpx;
+  color: var(--muted);
+  font-size: 20rpx;
+  line-height: 1.5;
 }
 
 .candidate-card {

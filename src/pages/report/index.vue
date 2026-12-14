@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import AppHeader from '@/components/AppHeader.vue'
 import PalaceGrid from '@/components/PalaceGrid.vue'
-import type { Archive, PalaceId, PalaceInsight, Report } from '@/core/types'
+import type { Archive, PalaceId, PalaceInsight, Report, ZeRiItem } from '@/core/types'
 import { PALACES, STARS } from '@/core/constants/luoshu'
 import { BEHAVIOR_LABELS } from '@/core/constants/xieji'
 import { relationText } from '@/core/engines/xianming'
@@ -193,6 +193,14 @@ function starName(num: number) {
 
 function starTheme(num: number) {
   return STARS[num]?.theme ?? ''
+}
+
+/** 凶煞一行：过长时截断并标出还剩几项，不静默丢弃。空列表写「未注」——未注与没有是两回事。 */
+function xiongShaText(item: ZeRiItem): string {
+  if (!item.xiongSha.length) return '未注'
+  const head = item.xiongSha.slice(0, 4)
+  const rest = item.xiongSha.length - head.length
+  return rest > 0 ? `${head.join('、')} +${rest} 项` : head.join('、')
 }
 
 function warningClass(level: string) {
@@ -836,6 +844,33 @@ function statusTone(status: string) {
             <text class="hint zeri-intro">
               以下日期先经岁破、月破、三煞、冲山冲命等大煞前置排除，再由正五行、三合、董公、玄空大卦、天星五派并列复核；五派原始结论不合并，分歧只标记不裁决。「条件分」是本项目的筛选启发式（宜忌、黄道、宿吉等条件的加权计数），不是古法，也不代表优劣。施工、安葬等事项仍需结合现场与专业人士意见。
             </text>
+            <view v-if="report.zeriSummary" class="zeri-summary">
+              <text class="tiny muted">
+                扫描 {{ report.zeriSummary.scanned }} 天 · 前置排除 {{ report.zeriSummary.rejected }} 天 ·
+                附加条件跳过 {{ report.zeriSummary.unmatched }} 天 · 合格 {{ report.zeriSummary.eligible }} 天。
+                逐日排除明细见择日页。
+              </text>
+              <view v-if="report.zeriSummary.tiers.length" class="zeri-tiers">
+                <text class="tiny muted">
+                  三档在全部 {{ report.zeriSummary.eligible }} 天合格候选中按当前口径排序选取。
+                </text>
+                <view
+                  v-for="tier in report.zeriSummary.tiers"
+                  :key="tier.key"
+                  class="zeri-tier"
+                >
+                  <text class="zeri-tier-label">{{ tier.label }}</text>
+                  <text class="tiny">{{ tier.item.solarDate }} · {{ tier.reason }}</text>
+                  <text v-if="tier.gap" class="tiny muted">差在：{{ tier.gap }}</text>
+                </view>
+                <text v-if="report.zeriSummary.tierNote" class="tiny muted">
+                  {{ report.zeriSummary.tierNote }}
+                </text>
+              </view>
+            </view>
+            <text v-else class="tiny muted">
+              本次报告未携带扫描统计与逐日排除明细，请到择日页查看。
+            </text>
             <view v-if="report.zeri.length" class="zeri-list">
               <view v-for="item in report.zeri" :key="item.solarDate" class="zeri-item">
                 <view class="zeri-date">
@@ -849,6 +884,8 @@ function statusTone(status: string) {
                     吉时{{ item.luckyHours.join('、') || '未注' }} · 条件分{{ item.score }}
                     <template v-if="item.level >= 0"> · 等第{{ BEHAVIOR_LABELS[item.behavior] }}</template>
                   </text>
+                  <text class="tiny muted">冲{{ item.chongShengXiao }} · 煞{{ item.sha }}</text>
+                  <text class="tiny muted">凶煞：{{ xiongShaText(item) }}</text>
                   <view class="zeri-schools">
                     <text
                       v-for="school in item.schools"
@@ -1919,6 +1956,36 @@ function statusTone(status: string) {
   display: block;
   margin-bottom: 18rpx;
   line-height: 1.8;
+}
+
+.zeri-summary {
+  display: block;
+  margin-bottom: 18rpx;
+  padding: 14rpx 16rpx;
+  border: 1rpx solid var(--line);
+  border-radius: 12rpx;
+  background: rgba(28, 26, 23, 0.032);
+}
+
+.zeri-tiers {
+  display: block;
+  margin-top: 10rpx;
+}
+
+.zeri-tier {
+  display: block;
+  margin-top: 8rpx;
+}
+
+.zeri-tier-label {
+  display: inline-block;
+  margin-right: 10rpx;
+  padding: 2rpx 8rpx;
+  border: 1rpx solid var(--line-gold);
+  border-radius: 5rpx;
+  color: var(--gold);
+  font-size: 19rpx;
+  line-height: 1.4;
 }
 
 .zeri-list {

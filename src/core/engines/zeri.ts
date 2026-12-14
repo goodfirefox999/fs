@@ -1,6 +1,7 @@
 import type {
   AuspiciousPositions,
   ZeRiCategory,
+  ZeRiExcludedDay,
   ZeRiItem,
   ZeRiQuery,
   ZeRiRejection,
@@ -13,6 +14,7 @@ import { SCHOOL_LABELS } from '../zeri/types'
 import { guidanceFor } from '../zeri/dasha'
 import { THREE_LUCKY_STARS, dongGongStarOf } from '../zeri/tables/donggong'
 import { ZERI_CATEGORY_LABELS } from '../constants/xieji'
+import { TIER_RULE, buildTiers } from './tiers'
 
 const CATEGORY_TERMS: Record<ZeRiCategory, string[]> = {
   YANG_RUZHAI: ['入宅', '移徙', '安床'],
@@ -45,6 +47,7 @@ export function buildZeRi(query: ZeRiQuery): ZeRiResult {
   const rejectionMap = new Map<string, ZeRiRejection>()
   const rejectionDays = new Map<string, Set<string>>()
   const candidates: ZeRiItem[] = []
+  const excludedDays: ZeRiExcludedDay[] = []
   let scanned = 0
   let rejected = 0
   let unmatched = 0
@@ -112,6 +115,16 @@ export function buildZeRi(query: ZeRiQuery): ZeRiResult {
           }
         }
       }
+      // 逐日记录：该日命中的大煞全部列出，不只留第一条。
+      excludedDays.push({
+        solarDate: date,
+        weekDay: evaluation.facts.weekDay,
+        ganZhi: evaluation.facts.pillars.day.ganZhi,
+        stage: 'DASHA',
+        reasons: evaluation.dasha.hits.map((hit) =>
+          hit.reason ? `${hit.name}：${hit.reason}` : hit.name,
+        ),
+      })
       continue
     }
 
@@ -119,19 +132,28 @@ export function buildZeRi(query: ZeRiQuery): ZeRiResult {
     const dayYi = facts.almanacYi
     const dayJi = facts.almanacJi
     const { matchedYi, termInJi } = evaluateCategoryTerms(query.category, dayYi, dayJi)
-    if (!matchedYi.length || termInJi.length) {
+    // 逐日记录要列出该日命中的全部附加条件，但计数器口径不变：
+    // 仍按「通书宜忌 → 黄道 → 宿吉」的先后只记首个命中阶段，unmatched 每日本身只记一次。
+    const almanacMiss = !matchedYi.length || termInJi.length > 0
+    const huangDaoMiss = Boolean(query.onlyHuangDao) && facts.tianShenLuck !== '吉'
+    const xiuMiss = Boolean(query.avoidXiuXiong) && facts.xiuLuck !== '吉'
+    if (almanacMiss || huangDaoMiss || xiuMiss) {
       unmatched++
-      excludedByAlmanac++
-      continue
-    }
-    if (query.onlyHuangDao && facts.tianShenLuck !== '吉') {
-      unmatched++
-      excludedByHuangDao++
-      continue
-    }
-    if (query.avoidXiuXiong && facts.xiuLuck !== '吉') {
-      unmatched++
-      excludedByXiu++
+      if (almanacMiss) excludedByAlmanac++
+      else if (huangDaoMiss) excludedByHuangDao++
+      else excludedByXiu++
+      const reasons: string[] = []
+      if (termInJi.length) reasons.push(`通书忌${termInJi.join('、')}`)
+      if (!matchedYi.length) reasons.push(`通书未宜${terms.join('、')}`)
+      if (huangDaoMiss) reasons.push('非黄道日')
+      if (xiuMiss) reasons.push('宿判凶')
+      excludedDays.push({
+        solarDate: date,
+        weekDay: facts.weekDay,
+        ganZhi: facts.pillars.day.ganZhi,
+        stage: 'EXTRA',
+        reasons,
+      })
       continue
     }
 
@@ -236,6 +258,8 @@ export function buildZeRi(query: ZeRiQuery): ZeRiResult {
   const eligible = candidates.length
   const truncated = eligible > items.length
   const rejections = Array.from(rejectionMap.values()).sort((a, b) => b.count - a.count)
+  // 三档在全池上分档：items 只是日期序展示子集，不能拿来分档。
+  const { tiers, note: tierNote } = buildTiers(candidates)
   const notes = [
     `筛选范围：${query.startDate} 起 ${daysCount} 天，用途为${categoryLabel(query.category)}。`,
     '前置层规则：不可放宽项只收历法事实与官书明文——岁破、月破、日破、时破、冲坐山、冲主命与仙命、四离四绝、协纪等第「诸事皆忌」，加上兴工口径下的年家三煞占山；' +
@@ -274,6 +298,7 @@ export function buildZeRi(query: ZeRiQuery): ZeRiResult {
 
   return {
     items,
+    pool: candidates,
     scanned,
     rejected,
     unmatched,
@@ -283,17 +308,37 @@ export function buildZeRi(query: ZeRiQuery): ZeRiResult {
     excludedByHuangDao,
     excludedByXiu,
     rejections,
+    excludedDays,
+    tiers,
+    tierRule: TIER_RULE,
+    tierNote,
     notes,
   }
+}
+
+/** 按日期升序排序并按日期去重（保留先出现的一条）。分片日期区间本不重叠，去重是合并语义的兜底。 */
+function sortByDateUnique<T extends { solarDate: string }>(list: T[]): T[] {
+  const seen = new Set<string>()
+  const out: T[] = []
+  for (const item of [...list].sort((a, b) =>
+    a.solarDate < b.solarDate ? -1 : a.solarDate > b.solarDate ? 1 : 0,
+  )) {
+    if (seen.has(item.solarDate)) continue
+    seen.add(item.solarDate)
+    out.push(item)
+  }
+  return out
 }
 
 /**
  * 合并多个分片计算结果（小程序择日页分片计算用）。
  *
  * 分片只改「何时出结果」，不改任何判定口径：逐日累加的计数器直接求和；
- * items 按日期序拼接后按展示上限截断；rejections 按 name 聚合；
- * notes 保留各片一致的固定说明，重建含片内数字的范围行与汇总行。
- * 单元测试：tests/unit/merge-zeri.test.ts。
+ * 全池与逐日排除记录按日期排序去重后拼接；items 由全池按日期序截断到展示上限
+ * （各片 items 已被各自 maxResults 截断，合并后必须回到全池再截断一次）；
+ * 三档在合并后的全池上重算——按片分档会把「这一片里最好」冒充成「全窗首选」；
+ * rejections 按 name 聚合；notes 保留各片一致的固定说明，重建含片内数字的范围行与汇总行。
+ * 单元测试：tests/merge-zeri.test.ts。
  */
 export function mergeZeRiResults(
   parts: ZeRiResult[],
@@ -301,7 +346,8 @@ export function mergeZeRiResults(
 ): ZeRiResult {
   if (!parts.length) throw new Error('mergeZeRiResults：parts 为空')
 
-  const items: ZeRiItem[] = []
+  const rawPool: ZeRiItem[] = []
+  const rawExcluded: ZeRiExcludedDay[] = []
   let scanned = 0
   let rejected = 0
   let unmatched = 0
@@ -312,7 +358,8 @@ export function mergeZeRiResults(
   const byName = new Map<string, ZeRiRejection>()
 
   for (const part of parts) {
-    items.push(...part.items)
+    rawPool.push(...part.pool)
+    rawExcluded.push(...part.excludedDays)
     scanned += part.scanned
     rejected += part.rejected
     unmatched += part.unmatched
@@ -332,9 +379,11 @@ export function mergeZeRiResults(
       }
     }
   }
-  items.sort((a, b) => (a.solarDate < b.solarDate ? -1 : a.solarDate > b.solarDate ? 1 : 0))
-  const shown = items.slice(0, Math.max(1, options.displayLimit))
+  const pool = sortByDateUnique(rawPool)
+  const excludedDays = sortByDateUnique(rawExcluded)
+  const shown = pool.slice(0, Math.max(1, options.displayLimit))
   const rejections = [...byName.values()].sort((a, b) => b.count - a.count)
+  const { tiers, note: tierNote } = buildTiers(pool)
 
   // notes：保留各片一致的固定说明（去重），重建含片内数字的范围行与汇总行。
   const scopeRe = /^筛选范围：/
@@ -358,7 +407,7 @@ export function mergeZeRiResults(
       `符合全部条件 ${eligible} 天，当前按日期升序展示 ${shown.length} 天。`,
   )
   summaryInserted = true
-  if (!items.length && rejections.length) {
+  if (!pool.length && rejections.length) {
     const top = [...rejections].sort((a, b) => b.count - a.count)[0]
     notes.unshift(`当前条件下无候选日：主因「${top.name}」排除 ${top.count}/${scanned} 天。${top.guidance}`)
   }
@@ -366,6 +415,7 @@ export function mergeZeRiResults(
 
   return {
     items: shown,
+    pool,
     scanned,
     rejected,
     unmatched,
@@ -375,6 +425,10 @@ export function mergeZeRiResults(
     excludedByHuangDao,
     excludedByXiu,
     rejections,
+    excludedDays,
+    tiers,
+    tierRule: TIER_RULE,
+    tierNote,
     notes,
   }
 }

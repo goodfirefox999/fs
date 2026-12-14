@@ -29,6 +29,8 @@ export interface ReportOptions {
   contents?: ContentBundle | null
   unlocked?: boolean
   zeri?: ZeRiItem[]
+  /** 直接传入完整扫描结果：报告据此给出排除计数、逐日排除记录与三档 */
+  zeriResult?: ZeRiResult
   zeriStart?: string
   zeriDays?: number
   zeriMax?: number
@@ -233,14 +235,18 @@ export function buildReport(archive: Archive, options: ReportOptions = {}): Repo
     unlocked
   )
 
-  const zeri =
-    options.zeri ??
-    buildArchiveZeRi(
-      archive,
-      options.zeriStart ?? anchor,
-      options.zeriDays ?? 90,
-      options.zeriMax ?? 8
-    ).items
+  // 只注入候选列表时没有扫描结果，摘要不可得——报告页须如实说明，不得假装已展示。
+  const scan =
+    options.zeriResult ??
+    (options.zeri
+      ? null
+      : buildArchiveZeRi(
+          archive,
+          options.zeriStart ?? anchor,
+          options.zeriDays ?? 90,
+          options.zeriMax ?? 8
+        ))
+  const zeri = options.zeri ?? scan?.items ?? []
 
   const report: Report = {
     archiveId: archive.id,
@@ -252,6 +258,19 @@ export function buildReport(archive: Archive, options: ReportOptions = {}): Repo
     fenjin,
     yinMatch,
     zeri,
+    zeriSummary: scan
+      ? {
+          scanned: scan.scanned,
+          rejected: scan.rejected,
+          unmatched: scan.unmatched,
+          eligible: scan.eligible,
+          truncated: scan.truncated,
+          excludedDays: scan.excludedDays,
+          tiers: scan.tiers,
+          tierRule: scan.tierRule,
+          tierNote: scan.tierNote,
+        }
+      : undefined,
     insights,
     warnings: [],
     previewPalaces,

@@ -7,11 +7,38 @@
  */
 import { describe, expect, it } from 'vitest'
 import { mergeZeRiResults } from '@core/engines/zeri'
-import type { ZeRiCategory, ZeRiItem, ZeRiRejection, ZeRiResult } from '@core/types'
+import { TIER_RULE } from '@core/engines/tiers'
+import type {
+  ZeRiCategory,
+  ZeRiExcludedDay,
+  ZeRiItem,
+  ZeRiRejection,
+  ZeRiResult,
+} from '@core/types'
 
-function item(solar: string): ZeRiItem {
-  // merge 只按 solarDate 排序，其余字段构造最小占位
-  return { solarDate: solar } as unknown as ZeRiItem
+function item(solar: string, over: Partial<ZeRiItem> = {}): ZeRiItem {
+  // 合并后要按全池重算三档，排序键用到的字段必须齐备
+  return {
+    solarDate: solar,
+    huangDao: true,
+    matchedYi: ['入宅'],
+    score: 0,
+    schools: [],
+    conflicts: [],
+    dashaWarnings: [],
+    ...over,
+  } as unknown as ZeRiItem
+}
+
+function excluded(solar: string, over: Partial<ZeRiExcludedDay> = {}): ZeRiExcludedDay {
+  return {
+    solarDate: solar,
+    weekDay: '星期一',
+    ganZhi: '甲子',
+    stage: 'DASHA',
+    reasons: ['月破'],
+    ...over,
+  }
 }
 
 function rejection(name: string, count: number, lucky = 0): ZeRiRejection {
@@ -36,9 +63,11 @@ function part(opts: {
   almanac?: number
   huangdao?: number
   xiu?: number
+  excludedDays?: ZeRiExcludedDay[]
 }): ZeRiResult {
   return {
     items: opts.items,
+    pool: opts.items,
     scanned: opts.scanned,
     rejected: opts.rejected,
     unmatched: opts.unmatched,
@@ -48,6 +77,10 @@ function part(opts: {
     excludedByHuangDao: opts.huangdao ?? 0,
     excludedByXiu: opts.xiu ?? 0,
     rejections: opts.rejections,
+    excludedDays: opts.excludedDays ?? [],
+    tiers: [],
+    tierRule: TIER_RULE,
+    tierNote: '',
     notes: [
       `筛选范围：占位 起 ${opts.scanned} 天，用途为占位。`,
       '固定说明甲（各片一致）。',
@@ -143,5 +176,60 @@ describe('mergeZeRiResults：分片合并语义', () => {
     expect(merged.eligible).toBe(2)
     expect(merged.truncated).toBe(false)
     expect(merged.rejections).toHaveLength(1)
+  })
+})
+
+describe('mergeZeRiResults：全池、逐日排除记录与三档', () => {
+  it('逐日排除记录跨片合并：按日期升序、按日期去重', () => {
+    const p1 = part({
+      scanned: 15, rejected: 2, unmatched: 0, eligible: 0,
+      items: [], rejections: [],
+      excludedDays: [excluded('2027-01-05'), excluded('2027-01-02')],
+    })
+    const p2 = part({
+      scanned: 15, rejected: 1, unmatched: 0, eligible: 0,
+      items: [], rejections: [],
+      // 2027-01-05 与片一重复，合并后只留一条
+      excludedDays: [excluded('2027-01-20'), excluded('2027-01-05', { stage: 'EXTRA' })],
+    })
+    const merged = mergeZeRiResults([p1, p2], OPTS)
+    expect(merged.excludedDays.map((day) => day.solarDate)).toEqual([
+      '2027-01-02',
+      '2027-01-05',
+      '2027-01-20',
+    ])
+  })
+
+  it('三档在合并后的全池上重算，不按片分档', () => {
+    // 片一有条件分 1 的日子，片二有条件分 5 的日子：全窗首选必须落在片二。
+    // 若按片分档，片一的「片内首选」会被冒充成全窗首选。
+    const p1 = part({
+      scanned: 15, rejected: 0, unmatched: 0, eligible: 1,
+      items: [item('2027-01-03', { score: 1 })], rejections: [],
+    })
+    const p2 = part({
+      scanned: 15, rejected: 0, unmatched: 0, eligible: 1,
+      items: [item('2027-01-18', { score: 5 })], rejections: [],
+    })
+    const merged = mergeZeRiResults([p1, p2], OPTS)
+    expect(merged.tiers.map((tier) => tier.item.solarDate)).toEqual(['2027-01-18', '2027-01-03'])
+    expect(merged.tiers[0].label).toBe('首选')
+    expect(merged.tierNote).toContain('本窗仅 2 天合格')
+  })
+
+  it('items 由全池按日期序截断，而不是各片已截断的 items 拼接', () => {
+    const pool = [item('2027-01-01'), item('2027-01-04'), item('2027-01-09')]
+    const p: ZeRiResult = {
+      ...part({
+        scanned: 15, rejected: 0, unmatched: 0, eligible: 3,
+        items: pool, rejections: [],
+      }),
+      // 模拟分片内已被 maxResults 截断
+      items: [pool[0]],
+    }
+    const merged = mergeZeRiResults([p], { ...OPTS, displayLimit: 2 })
+    expect(merged.items.map((entry) => entry.solarDate)).toEqual(['2027-01-01', '2027-01-04'])
+    expect(merged.pool).toHaveLength(3)
+    expect(merged.truncated).toBe(true)
   })
 })
