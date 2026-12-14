@@ -7,4 +7,8 @@ contextBridge.exposeInMainWorld('desktop', {
   exportArchives: (payload) => ipcRenderer.invoke('archive:export', payload),
   importArchives: () => ipcRenderer.invoke('archive:import'),
   exportReport: (payload) => ipcRenderer.invoke('report:export', payload),
+  loadLuanTou: (archiveId) => ipcRenderer.invoke('luantou:load', archiveId),
+  saveLuanTou: (archiveId, layer) => ipcRenderer.invoke('luantou:save', archiveId, layer),
+  removeLuanTou: (archiveId) => ipcRenderer.invoke('luantou:remove', archiveId),
+  listLuanTouIds: () => ipcRenderer.invoke('luantou:list'),
 })

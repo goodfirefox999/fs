@@ -8,18 +8,35 @@ const DEV_SERVER = process.env.DESKTOP_DEV_SERVER
 const isMac = process.platform === 'darwin'
 
 /**
- * IPC 输入面（三个 handler 全部在此，逐个标注渲染进程能影响到什么）：
+ * IPC 输入面（全部 handler 在此，逐个标注渲染进程能影响到什么）：
  * - archive:load 无入参，只读 userData。
  * - archive:save 入参是数组，落盘路径由 app.getPath('userData') 决定，渲染进程无法指定路径。
  * - archive:export 入参只贡献「文件名」，目录一律来自系统保存对话框；文件名再经 safeExportName 剥目录成分。
+ * - luantou:* 入参只有档案 id（白名单字符）与图层数据，落盘路径由 userData/luantou/<id>.json 决定。
  * 结论：没有任何 handler 接受渲染进程给的绝对路径或相对路径。
  */
 const ARCHIVE_MAX_BYTES = 8 * 1024 * 1024
+/** 标注层含底图 data URL，单份上限放宽到 24 MB（底图导入时已在本机降采样）。 */
+const LUANTOU_MAX_BYTES = 24 * 1024 * 1024
+const LUANTOU_ID = /^[A-Za-z0-9_-]{1,80}$/
 
 const DEFAULT_BOUNDS = { width: 1480, height: 940 }
 
 function storeFile() {
   return path.join(app.getPath('userData'), 'archives.json')
+}
+
+/**
+ * 峦头标注层的落盘位置：userData/luantou/<档案 id>.json。
+ *
+ * 独立于档案文件：标注改动频繁且带底图，不该每次都改写档案与它的体积上限。
+ * id 只允许白名单字符，渲染进程给不出目录成分。
+ */
+function luanTouFile(id) {
+  if (typeof id !== 'string' || !LUANTOU_ID.test(id)) {
+    throw new Error('标注层 id 非法')
+  }
+  return path.join(app.getPath('userData'), 'luantou', `${id}.json`)
 }
 
 /**
@@ -230,6 +247,68 @@ function registerIpc() {
     fs.writeFileSync(tmp, payload.html, 'utf8')
     fs.renameSync(tmp, target.filePath)
     return { ok: true, file: target.filePath }
+  })
+
+  /** 标注层读取：文件不存在返回 null；解析失败直接抛错，由渲染进程转入只读，绝不覆盖原文件。 */
+  ipcMain.handle('luantou:load', (_event, id) => {
+    const file = luanTouFile(id)
+    let text
+    try {
+      text = fs.readFileSync(file, 'utf8')
+    } catch (error) {
+      if (error && error.code === 'ENOENT') return null
+      throw new Error(`读取标注层失败：${error instanceof Error ? error.message : String(error)}`)
+    }
+    try {
+      return JSON.parse(text)
+    } catch (error) {
+      throw new Error(
+        `标注层无法解析：${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
+  })
+
+  ipcMain.handle('luantou:save', (_event, id, layer) => {
+    if (!layer || typeof layer !== 'object' || Array.isArray(layer)) {
+      throw new Error('标注层数据格式不正确')
+    }
+    const text = JSON.stringify(layer)
+    if (Buffer.byteLength(text, 'utf8') > LUANTOU_MAX_BYTES) {
+      throw new Error('标注层体积超出上限，请先缩小或清除底图')
+    }
+    const file = luanTouFile(id)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    if (fs.existsSync(file)) {
+      try {
+        fs.copyFileSync(file, `${file}.bak`)
+      } catch {
+        // 备份是尽力而为，失败不阻断正常保存
+      }
+    }
+    const tmp = `${file}.tmp`
+    fs.writeFileSync(tmp, text, 'utf8')
+    fs.renameSync(tmp, file)
+    return { ok: true, file }
+  })
+
+  ipcMain.handle('luantou:remove', (_event, id) => {
+    const file = luanTouFile(id)
+    fs.rmSync(file, { force: true })
+    fs.rmSync(`${file}.bak`, { force: true })
+    return { ok: true }
+  })
+
+  /** 孤儿清理用：列出本机已有的标注层 id。 */
+  ipcMain.handle('luantou:list', () => {
+    try {
+      return fs
+        .readdirSync(path.join(app.getPath('userData'), 'luantou'))
+        .filter((name) => name.endsWith('.json'))
+        .map((name) => name.slice(0, -5))
+        .filter((id) => LUANTOU_ID.test(id))
+    } catch {
+      return []
+    }
   })
 }
 

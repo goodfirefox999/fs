@@ -8,6 +8,7 @@
 
 import type { ZeRiResult } from '@core/types'
 import type { PaipanReport, PaipanSubRule } from '@core/paipan'
+import type { LuanTouLayer } from '@core/luantou/types'
 import { RULE_PACK_VERSION } from '@core/zeri/version'
 import { EXCLUDED_STAGE_LABELS } from '@core/engines/tiers'
 import { luckyHourText } from '@core/zeri/facts'
@@ -17,6 +18,7 @@ import {
   XUAN_KONG_PATTERN_SECONDARY_TITLE,
 } from '@core/engines/xuankongPatterns'
 import { PRINT_HINT, REPORT_CSS, TENDENCY_LABEL, escapeHtml, evidenceTag, renderAttribution, tendencySummary } from './shared'
+import { renderLuanTouSection } from './luantou'
 
 export interface WindowReportMeta {
   generatedAt: string
@@ -28,11 +30,16 @@ export interface WindowReportMeta {
   inputHash?: string
   /** 同一坐向的排盘四派，附在报告末尾；缺省则不出这一节 */
   paipan?: PaipanReport
+  /** 当前档案的峦头标注层；缺省则不出该节。坐向沿用本报告的坐山线度（真北） */
+  luantou?: LuanTouLayer
   /** 生成时使用的口径说明（如三煞层级、开关状态） */
   policyNotes?: string[]
   /** 与上次保存档案的归因（可选；无档案时不渲染该节） */
   attribution?: { kind: string; narrative: string } | null
 }
+
+/** 章节序号：排盘、峦头两节按有无顺延，「说明与边界」永远在最后。 */
+const SECTION_NUMERALS = ['八', '九', '十', '十一']
 
 function stat(label: string, value: number | string, hint?: string): string {
   return `<div class="stat"><b>${escapeHtml(value)}</b><span>${escapeHtml(label)}${
@@ -175,6 +182,15 @@ export function renderWindowReportHtml(result: ZeRiResult, meta: WindowReportMet
   `
     : ''
 
+  const luantouSection = meta.luantou
+    ? `
+  <h2>${meta.paipan ? '九' : '八'}、峦头标注与判定</h2>
+  ${renderLuanTouSection(meta.luantou, meta.sittingDeg)}
+  `
+    : ''
+  const tailIndex = (meta.paipan ? 1 : 0) + (meta.luantou ? 1 : 0)
+  const tailNumeral = SECTION_NUMERALS[tailIndex]
+
   const policyList = (meta.policyNotes ?? [])
     .map((note) => `<li>${escapeHtml(note)}</li>`)
     .join('')
@@ -283,8 +299,9 @@ export function renderWindowReportHtml(result: ZeRiResult, meta: WindowReportMet
   }
 
   ${paipanSection}
+  ${luantouSection}
 
-  <h2>${meta.paipan ? '九' : '八'}、说明与边界</h2>
+  <h2>${tailNumeral}、说明与边界</h2>
   <ul>
     <li>本报告为传统规则整理与筛选工具输出，<strong>不构成工程安全、结构鉴定、医疗、法律或规划意见</strong>。</li>
     <li>不承诺准确率；候选日仅表示「未触达本规则集所列禁忌」，不等于适宜施工或必吉。</li>
@@ -293,6 +310,11 @@ export function renderWindowReportHtml(result: ZeRiResult, meta: WindowReportMet
         ? '排盘格局层（三般卦／合十／伏吟反吟／入囚／正零神）的判定条件已与三套独立实现逐局对拍（@soul-atelier/xuankong、voidforall/fengshui.skill、Brhiza/mingyu），标「算」，但原文仍未逐条核对；其余规则没有一条达到「核」或「算」，凡标「通」「派」者请勿当作已确认的定论。'
         : '<strong>当前没有任何一条达到「核」或「算」</strong>，凡标「通」「派」者请勿当作已确认的定论。'
     }</li>
+    ${
+      meta.luantou
+        ? '<li>峦头节只输出类型、方位、距离/夹角与依据，<strong>不作吉凶判断，也不提供调整建议</strong>；阈值均为可调的经验默认值，标「派」、原文未核对，不是古法。几何量（方位、距离、夹角、面积、落宫）由本工具计算并有单测覆盖。</li>'
+        : ''
+    }
     <li>涉及施工、地质、消防与纪念地事项，须由专业人士现场复核后再决定。</li>
   </ul>
 

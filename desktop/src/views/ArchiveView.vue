@@ -5,7 +5,7 @@ import { useArchiveStore } from '../archive/store'
 import type { WorkbenchState } from '../workbench'
 
 const props = defineProps<{ state: WorkbenchState; snapshot?: EvaluationSnapshot | null }>()
-const emit = defineEmits<{ open: [state: WorkbenchState]; scan: [] }>()
+const emit = defineEmits<{ open: [state: WorkbenchState]; scan: []; removed: [id: string] }>()
 
 // reactive 包一层：模板里自动解包 ref，不必到处写 .value
 const store = reactive(useArchiveStore())
@@ -63,6 +63,8 @@ async function removeArchive(id: string, title: string) {
   const ok = window.confirm(`删除档案「${title}」？删除后无法在应用内恢复。`)
   if (!ok) return
   await store.remove(id)
+  // 标注层按档案归属存储：档案没了，归属它的标注层一并删（App 监听 removed）
+  emit('removed', id)
   message.value = '已删除'
 }
 

@@ -54,13 +54,17 @@ describe('导出文件名沙箱', () => {
 })
 
 describe('主进程 IPC 输入面', () => {
-  it('只有五个 handler，且没有任何 handler 读取渲染进程给的路径字段', () => {
+  it('handler 集合固定，且没有任何 handler 读取渲染进程给的路径字段', () => {
     const channels = [...mainSource.matchAll(/ipcMain\.handle\('([^']+)'/g)].map((m) => m[1])
     expect(channels.sort()).toEqual([
       'archive:export',
       'archive:import',
       'archive:load',
       'archive:save',
+      'luantou:list',
+      'luantou:load',
+      'luantou:remove',
+      'luantou:save',
       'report:export',
     ])
 
@@ -94,6 +98,22 @@ describe('主进程 IPC 输入面', () => {
     expect(reportBlock).toContain('dialog.showSaveDialog')
     expect(reportBlock).toContain("safeExportName(payload?.suggestedName, '择日复核报告.html', 'html')")
     expect(reportBlock).toContain('ARCHIVE_MAX_BYTES')
+
+    // 标注层：入参只有档案 id 与图层数据；id 过白名单，路径只来自 userData/luantou
+    expect(mainSource).toContain('const LUANTOU_ID = /^[A-Za-z0-9_-]{1,80}$/')
+    expect(mainSource).toContain('if (typeof id !== \'string\' || !LUANTOU_ID.test(id))')
+    expect(mainSource).toContain("path.join(app.getPath('userData'), 'luantou', `${id}.json`)")
+    const saveAt = mainSource.indexOf("ipcMain.handle('luantou:save'")
+    expect(saveAt, 'luantou:save handler 必须存在').toBeGreaterThan(-1)
+    const saveBlock = mainSource.slice(saveAt, saveAt + 900)
+    expect(saveBlock).toContain('LUANTOU_MAX_BYTES')
+    expect(saveBlock).toContain('fs.writeFileSync(tmp, text')
+    expect(saveBlock).toContain('fs.renameSync(tmp, file)')
+    const loadAt = mainSource.indexOf("ipcMain.handle('luantou:load'")
+    const loadBlock = mainSource.slice(loadAt, loadAt + 700)
+    // 读不出来就抛错，由渲染进程转只读，绝不覆盖原文件
+    expect(loadBlock).toContain('throw new Error')
+    expect(loadBlock).not.toContain('writeFileSync')
   })
 
   it('窗口保持沙箱化：无 nodeIntegration、contextIsolation 开启、禁止外链与新窗口', () => {

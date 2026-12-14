@@ -33,10 +33,15 @@ describe('桌面工作台', () => {
     expect(wrapper.text()).toContain('度落')
 
     const navs = wrapper.findAll('.mod')
-    expect(navs.length).toBeGreaterThanOrEqual(4)
+    expect(navs.length).toBeGreaterThanOrEqual(5)
+    const nav = (label: string) => {
+      const button = navs.find((item) => item.text().trim() === label)
+      expect(button, `导航缺少「${label}」`).toBeTruthy()
+      return button!
+    }
 
     // 排盘：四派必须并列出现，缺数据也要出卡片（标 PARTIAL）
-    await navs[1].trigger('click')
+    await nav('排盘').trigger('click')
     await flushPromises()
     for (const label of ['八宅', '玄空飞星', '流年紫白', '仙命']) {
       expect(wrapper.text(), `排盘页缺少「${label}」卡片`).toContain(label)
@@ -49,13 +54,19 @@ describe('桌面工作台', () => {
     expect(wrapper.text()).toContain('单宫伏吟/反吟（结构性必中，仅供逐宫参考）')
 
     // 罗盘：读数面板与采用按钮
-    await navs[2].trigger('click')
+    await nav('罗盘').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('换算结果')
     expect(wrapper.text()).toContain('坐山')
 
+    // 峦头：未关联档案时不能标注，必须明示先保存档案
+    await nav('峦头').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('先保存档案才有归属')
+    expect(wrapper.text()).toContain('当前工作台未关联档案')
+
     // 档案
-    await navs[3].trigger('click')
+    await nav('档案').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('还没有档案')
 
@@ -69,5 +80,16 @@ describe('桌面工作台', () => {
     expect(wrapper.text()).toContain('已保存')
     // 保存时一并写入评估快照，列表应展示「上次结论」
     expect(wrapper.text()).toContain('上次结论')
+
+    // 峦头：关联档案后出标注工具、九宫开关与判定面板
+    await nav('峦头').trigger('click')
+    await flushPromises()
+    for (const label of ['选择/移动', '立极点', '坐向线', '比例尺', '点位', '墙线', '动线', '轮廓']) {
+      expect(wrapper.text(), `峦头页缺少工具「${label}」`).toContain(label)
+    }
+    expect(wrapper.text()).toContain('九宫叠加')
+    expect(wrapper.text()).toContain('保存标注层')
+    expect(wrapper.text()).toContain('本次标注未命中已实现判定')
+    expect(wrapper.text()).toContain('北向未标定')
   })
 })

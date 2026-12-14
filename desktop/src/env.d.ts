@@ -31,6 +31,15 @@ interface DesktopBridge {
     html: string
     suggestedName?: string
   }) => Promise<{ ok: boolean; file?: string }>
+  /**
+   * 峦头标注层：按档案 id 独立存储（userData/luantou/<id>.json），只存本机、不上传。
+   * 读取失败时主进程抛错，渲染进程转入只读，不覆盖原文件。
+   */
+  loadLuanTou?: (archiveId: string) => Promise<unknown | null>
+  saveLuanTou?: (archiveId: string, layer: unknown) => Promise<{ ok: boolean; file?: string }>
+  removeLuanTou?: (archiveId: string) => Promise<{ ok: boolean }>
+  /** 孤儿清理用：本机已有的标注层 id */
+  listLuanTouIds?: () => Promise<string[]>
 }
 
 declare global {

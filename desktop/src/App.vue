@@ -5,13 +5,16 @@ import { EXCLUDED_STAGE_LABELS } from '@core/engines/tiers'
 import { evaluateDay, type DayEvaluation } from '@core/zeri/evaluate'
 import { THREE_LUCKY_STARS, dongGongStarOf } from '@core/zeri/tables/donggong'
 import type { ZeRiResult } from '@core/types'
+import type { LuanTouLayer } from '@core/luantou/types'
 import ControlPanel from './components/ControlPanel.vue'
 import DayDetail from './components/DayDetail.vue'
 import MonthCalendar from './components/MonthCalendar.vue'
 import ArchiveView from './views/ArchiveView.vue'
 import PaipanView from './views/PaipanView.vue'
 import CompassView from './views/CompassView.vue'
+import LuanTouView from './views/LuanTouView.vue'
 import { useArchiveStore } from './archive/store'
+import { useLuanTouStore } from './luantou/store'
 import { snapshotOf } from './archive/snapshot'
 import { renderReportHtml } from './report/html'
 import { renderWindowReportHtml } from './report/window'
@@ -25,10 +28,12 @@ const selected = ref(state.startDate)
 const monthCursor = ref(state.startDate.slice(0, 7))
 const cache = new Map<string, DayEvaluation>()
 
-/** 模块切换：四个模块共用一个工作台状态。 */
-const module = ref<'zeri' | 'paipan' | 'compass' | 'archive'>('zeri')
+/** 模块切换：五个模块共用一个工作台状态。 */
+const module = ref<'zeri' | 'paipan' | 'compass' | 'luantou' | 'archive'>('zeri')
 // reactive 包装：模板里直接读 archive.archives / archive.errorMessage，不必写 .value
 const archive = reactive(useArchiveStore())
+/** 峦头标注层：按档案 id 独立存储，不进档案的 inputHash */
+const luantou = reactive(useLuanTouStore())
 
 /** 自动保存：输入变更后 2s 防抖落盘；载入档案时不触发（避免把刚载入的基准当改动）。 */
 let autosaveTimer: ReturnType<typeof setTimeout> | null = null
@@ -52,9 +57,38 @@ onUnmounted(() => {
   }
 })
 
-onMounted(() => {
-  void archive.load()
+/**
+ * 档案列表是否完整可信。
+ *
+ * 只有可信时才清标注层孤儿：档案文件读失败、被改名留档、只读保护，或有条目读不出来时，
+ * 档案列表是残缺的，拿它去删标注层会误删仍有归属的标注。
+ */
+const archiveListTrusted = computed(
+  () =>
+    archive.ready &&
+    !archive.readOnly &&
+    !archive.warning &&
+    !archive.errorMessage &&
+    archive.failures.length === 0,
+)
+
+onMounted(async () => {
+  await archive.load()
+  // 孤儿清理：归属档案已不存在的标注层一并删掉
+  await luantou.prune(
+    archive.archives.map((item) => item.id),
+    archiveListTrusted.value,
+  )
+  await luantou.switchTo(archive.currentId)
 })
+
+/** 换档案（载入 / 新建 / 删除当前档案）：标注层跟着换归属，未保存改动先落盘。 */
+watch(
+  () => archive.currentId,
+  (id) => {
+    void luantou.switchTo(id)
+  },
+)
 
 /** 载入档案：就地覆盖 reactive 状态，保持 ControlPanel 的引用不失效。 */
 function applyState(next: WorkbenchState) {
@@ -177,6 +211,13 @@ async function exportWindowReport() {
   exporting.value = true
   exportMessage.value = ''
   try {
+    // 峦头节用当前档案的标注层；未保存的改动先落盘，报告与本机存档一致
+    let luantouLayer: LuanTouLayer | undefined
+    if (archive.currentId) {
+      await luantou.switchTo(archive.currentId)
+      luantouLayer = luantou.layer ?? undefined
+    }
+
     const paipan = buildPaipanReport({
       mountShan: state.mountShan,
       sittingDeg: state.sittingDeg,
@@ -205,6 +246,7 @@ async function exportWindowReport() {
       inputHash: currentSnapshot.value?.inputHash,
       attribution: diff.value,
       paipan,
+      luantou: luantouLayer,
       policyNotes: [
         `三煞口径：${SAN_SHA_LABEL[state.sanShaMode] ?? state.sanShaMode}`,
         `金神七煞：${state.jinShenMode === 'reject' ? '硬排除' : '仅提示'}`,
@@ -374,6 +416,9 @@ scan()
         </button>
         <button class="mod" :class="{ on: module === 'compass' }" @click="module = 'compass'">
           罗盘
+        </button>
+        <button class="mod" :class="{ on: module === 'luantou' }" @click="module = 'luantou'">
+          峦头
         </button>
         <button class="mod" :class="{ on: module === 'archive' }" @click="module = 'archive'">
           档案
@@ -545,12 +590,20 @@ scan()
       </template>
       <PaipanView v-else-if="module === 'paipan'" :state="state" />
       <CompassView v-else-if="module === 'compass'" :state="state" @scan="requestScan" />
+      <LuanTouView
+        v-else-if="module === 'luantou'"
+        :state="state"
+        :archive-id="archive.currentId"
+        :archive-title="archive.current()?.title ?? ''"
+        @export-report="exportWindowReport"
+      />
       <ArchiveView
         v-else
         :state="state"
         :snapshot="currentSnapshot"
         @open="applyState"
         @scan="requestScan"
+        @removed="(id) => luantou.remove(id)"
       />
     </main>
   </div>

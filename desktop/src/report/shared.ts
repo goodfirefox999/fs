@@ -91,6 +91,8 @@ export const REPORT_CSS = `  @page {
   thead th { color: #8a7f70; font-weight: 500; border-bottom: 1px solid rgba(43,38,32,.18); }
   tbody tr { border-bottom: 1px dashed rgba(43,38,32,.12); }
   .grid th:first-child, .grid td:first-child { width: 22%; }
+  /* 数值列不折行：「4.72 m」被挤成三行就没法读了 */
+  .num { white-space: nowrap; }
   /* 排盘表的「判定」列（命中宫位/星）：不给最小宽度会被「依据」列挤成三行 */
   .verdict-cell { min-width: 112px; }
   .kv th { width: 96px; color: #8a7f70; font-weight: 500; }
@@ -116,6 +118,10 @@ export const REPORT_CSS = `  @page {
   .stat b { display: block; font-size: 20px; font-weight: normal; }
   .stat span { color: #8a7f70; font-size: 11px; }
   .print-hint { margin: 10px 0 0; padding: 8px 12px; border-radius: 6px; background: rgba(176,138,79,.12); color: #8a7f70; font-size: 11px; }
+  /* 峦头标注叠加图：宽度跟版心走，高度封顶，跨页不拦腰截断 */
+  .lt-figure { margin: 10px 0; break-inside: avoid; }
+  .lt-svg { display: block; width: 100%; max-height: 520px; border: 1px solid rgba(43,38,32,.15); background: #fff; }
+  figcaption { margin-top: 4px; color: #8a7f70; font-size: 11px; }
   footer { margin-top: 28px; padding-top: 10px; border-top: 1px solid rgba(43,38,32,.15); color: #8a7f70; font-size: 10px; line-height: 1.7; break-inside: avoid; }
   @media print {
     body { background: #fff; padding: 0; }
