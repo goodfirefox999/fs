@@ -10,9 +10,14 @@ import { relationText } from '@/core/engines/xianming'
 import {
   buildReport,
   reportModeLabel,
+  sittingFacingOf,
   verdictLabel,
 } from '@/core/engines/report'
 import { buildChain, type ChainStage, type ReportTab } from '@/core/engines/chain'
+import { ANNUAL_COVERED_NOTE, annualRowsOf } from '@/core/engines/annualStars'
+import { BAZHAI_TABLE_HINT, buildBaZhaiTable } from '@/core/engines/bazhaiTable'
+import { ANALYSIS_NOTES } from '@/core/engines/analysisNotes'
+import { explainLinesOf } from '@/core/engines/explain'
 import { readingConfidence } from '@/core/utils/reading'
 import { useArchiveStore } from '@/stores/archive'
 import { useAppStore } from '@/stores/app'
@@ -58,6 +63,21 @@ const confidence = computed(() =>
 )
 const chain = computed(() =>
   archive.value && report.value ? buildChain(archive.value, report.value) : null,
+)
+/** 年家五行：输入与 report.ts 的 annualWarnings 同源，重合项只留方位、不重复建议 */
+const annualRows = computed(() => {
+  if (!archive.value || !report.value) return []
+  const sf = sittingFacingOf(archive.value)
+  return annualRowsOf({
+    annual: report.value.annual,
+    sittingShan: sf.sitting.name,
+    sittingDeg: sf.sittingDeg,
+    sittingGong: sf.sitting.gong,
+    facingGong: sf.facing.gong,
+  })
+})
+const bazhaiTable = computed(() =>
+  report.value?.bazhai ? buildBaZhaiTable(report.value.bazhai) : null,
 )
 const selectedCell = computed(() =>
   report.value?.chart.palaces.find((item) => item.palace === selectedPalace.value) ?? null,
@@ -366,13 +386,17 @@ function statusTone(status: string) {
             </view>
             <view class="divider" />
             <view class="annual-info">
-              <view class="annual-row">
-                <text class="annual-label">太岁</text>
-                <text>{{ report.annual.taiSui }}</text>
-                <text class="annual-label">岁破</text>
-                <text>{{ report.annual.suiPo }}</text>
-                <text class="annual-label">三煞</text>
-                <text>{{ report.annual.sanShaDirection }}</text>
+              <view
+                v-for="row in annualRows"
+                :key="row.key"
+                class="annual-line"
+              >
+                <text class="annual-label">{{ row.label }}</text>
+                <view class="annual-body">
+                  <text class="annual-position">{{ row.position }}</text>
+                  <text v-if="row.advice" class="annual-advice">{{ row.advice }}</text>
+                  <text v-else class="annual-covered">{{ ANNUAL_COVERED_NOTE }}</text>
+                </view>
               </view>
               <text v-if="report.monthly" class="tiny muted">
                 当前月：{{ report.monthly.monthGanZhi }}月 · {{ starName(report.monthly.centerStar) }}入中
@@ -700,6 +724,51 @@ function statusTone(status: string) {
           </view>
 
           <template v-if="report.bazhai">
+            <view v-if="bazhaiTable" class="card">
+              <view class="card-title"><text>八宅对照表</text></view>
+              <scroll-view scroll-x class="bazhai-scroll">
+                <view class="bazhai-table">
+                  <view class="bazhai-tr bazhai-head">
+                    <text class="bazhai-th bazhai-dir">方位</text>
+                    <text class="bazhai-th">宅卦</text>
+                    <text
+                      v-for="(label, index) in bazhaiTable.memberLabels"
+                      :key="`head-${index}`"
+                      class="bazhai-th"
+                    >{{ label }}</text>
+                  </view>
+                  <view
+                    v-for="row in bazhaiTable.rows"
+                    :key="row.palace"
+                    class="bazhai-tr"
+                  >
+                    <text class="bazhai-td bazhai-dir">{{ row.direction }}</text>
+                    <text
+                      class="bazhai-td"
+                      :class="row.house.level === 'GOOD' ? 'good' : 'caution'"
+                    >{{ row.house.starName }}</text>
+                    <text
+                      v-for="(cell, index) in row.members"
+                      :key="`cell-${index}`"
+                      class="bazhai-td"
+                      :class="{
+                        good: cell.level === 'GOOD',
+                        caution: cell.level === 'CAUTION',
+                        double: cell.doubleGood,
+                      }"
+                    >{{ cell.starName }}</text>
+                  </view>
+                </view>
+              </scroll-view>
+              <text class="tiny muted">双吉＝宅卦吉且该居住者命卦吉。</text>
+              <text
+                v-for="(advice, index) in bazhaiTable.advice"
+                :key="`advice-${index}`"
+                class="hint note-line"
+              >· {{ advice }}</text>
+              <text class="hint member-suggestion">{{ BAZHAI_TABLE_HINT }}</text>
+            </view>
+
             <view class="card">
               <view class="card-title"><text>宅卦</text></view>
               <view class="house-row">
@@ -899,9 +968,11 @@ function statusTone(status: string) {
                       流派分歧 {{ item.conflicts.length }} 处
                     </text>
                   </view>
-                  <text v-if="item.warnings.length" class="zeri-warning">
-                    {{ item.warnings.join('；') }}
-                  </text>
+                  <text
+                    v-for="(line, index) in explainLinesOf(item)"
+                    :key="`line-${index}`"
+                    class="zeri-warning"
+                  >{{ line }}</text>
                 </view>
                 <text v-if="item.huangDao" class="badge info">黄道</text>
               </view>
@@ -910,6 +981,18 @@ function statusTone(status: string) {
           </view>
         </view>
       </template>
+
+      <view v-if="report" class="card analysis-card">
+        <view class="card-title"><text>分析要素说明</text></view>
+        <view
+          v-for="(note, index) in ANALYSIS_NOTES"
+          :key="`note-${index}`"
+          class="analysis-row"
+        >
+          <text class="analysis-title">{{ note.title }}</text>
+          <text class="hint">{{ note.text }}</text>
+        </view>
+      </view>
 
       <view v-if="report" class="bottom-actions">
         <button class="btn btn-ghost" @click="openCompass">重新定向</button>
@@ -1401,6 +1484,119 @@ function statusTone(status: string) {
 .annual-label {
   color: var(--gold);
   font-size: 21rpx;
+}
+
+.annual-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 14rpx;
+  padding: 8rpx 0;
+  border-top: 1rpx solid var(--line);
+}
+
+.annual-line:first-of-type {
+  border-top: none;
+}
+
+.annual-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.annual-position {
+  display: block;
+  color: var(--ink-2);
+  font-size: 24rpx;
+  line-height: 1.5;
+}
+
+.annual-advice {
+  display: block;
+  margin-top: 2rpx;
+  color: var(--muted);
+  font-size: 21rpx;
+  line-height: 1.6;
+}
+
+.annual-covered {
+  display: block;
+  margin-top: 2rpx;
+  color: var(--gold);
+  font-size: 21rpx;
+  line-height: 1.6;
+}
+
+/* ── 八宅对照表 ───────────────────────────────────────────── */
+
+.bazhai-scroll {
+  width: 100%;
+  white-space: nowrap;
+}
+
+.bazhai-table {
+  display: inline-block;
+  min-width: 100%;
+}
+
+.bazhai-tr {
+  display: flex;
+  border-bottom: 1rpx solid var(--line);
+}
+
+.bazhai-head {
+  border-bottom: 1rpx solid var(--line-gold);
+}
+
+.bazhai-th,
+.bazhai-td {
+  flex: 0 0 132rpx;
+  padding: 12rpx 8rpx;
+  font-size: 21rpx;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.bazhai-th {
+  color: var(--muted);
+  font-size: 20rpx;
+}
+
+.bazhai-dir {
+  flex: 0 0 108rpx;
+  color: var(--ink-2);
+  text-align: left;
+}
+
+.bazhai-td.good {
+  color: var(--jade);
+}
+
+.bazhai-td.caution {
+  color: var(--gold);
+}
+
+.bazhai-td.double {
+  font-weight: 600;
+  background: rgba(45, 90, 74, 0.08);
+}
+
+/* ── 分析要素说明 ─────────────────────────────────────────── */
+
+.analysis-row {
+  padding: 12rpx 0;
+  border-top: 1rpx solid var(--line);
+}
+
+.analysis-row:first-of-type {
+  border-top: none;
+}
+
+.analysis-title {
+  display: block;
+  color: var(--ink);
+  font-size: 23rpx;
+  font-weight: 600;
+  line-height: 1.5;
 }
 
 .warnings-card {

@@ -9,6 +9,7 @@
 import type { ZeRiResult } from '@core/types'
 import type { PaipanReport } from '@core/paipan'
 import { RULE_PACK_VERSION } from '@core/zeri/version'
+import { EXCLUDED_STAGE_LABELS } from '@core/engines/tiers'
 import { PRINT_HINT, REPORT_CSS, TENDENCY_LABEL, escapeHtml, evidenceTag, renderAttribution, tendencySummary } from './shared'
 
 export interface WindowReportMeta {
@@ -75,9 +76,32 @@ export function renderWindowReportHtml(result: ZeRiResult, meta: WindowReportMet
     )
     .join('')
 
+  const tierRows = result.tiers
+    .map(
+      (tier) => `
+      <tr>
+        <td>${escapeHtml(tier.label)}</td>
+        <td class="serif">${escapeHtml(tier.item.solarDate)} · ${escapeHtml(tier.item.weekDay)} · ${escapeHtml(tier.item.ganZhi)}日</td>
+        <td>${escapeHtml(tier.reason)}</td>
+        <td class="muted">${escapeHtml(tier.gap || '—')}</td>
+      </tr>`,
+    )
+    .join('')
+
+  const excludedRows = result.excludedDays
+    .map(
+      (day) => `
+      <tr>
+        <td class="serif">${escapeHtml(day.solarDate)} · ${escapeHtml(day.weekDay)} · ${escapeHtml(day.ganZhi)}日</td>
+        <td>${escapeHtml(EXCLUDED_STAGE_LABELS[day.stage])}</td>
+        <td>${escapeHtml(day.reasons.join('；'))}</td>
+      </tr>`,
+    )
+    .join('')
+
   const paipanSection = meta.paipan
     ? `
-  <h2>五、排盘（同一坐向）</h2>
+  <h2>七、排盘（同一坐向）</h2>
   <p class="note">四派回答的不是同一个问题，并列展示，不做跨派合并。</p>
   ${meta.paipan.schools
     .map(
@@ -178,9 +202,38 @@ export function renderWindowReportHtml(result: ZeRiResult, meta: WindowReportMet
   <ul>${result.notes.map((note) => `<li>${escapeHtml(note)}</li>`).join('')}</ul>
   ${policyList ? `<h3>本次口径</h3><ul>${policyList}</ul>` : ''}
 
+  <h2>五、三档结论<span class="count">${result.tiers.length} 档</span></h2>
+  <p class="note">
+    三档在全部 ${result.eligible} 天合格候选中按当前口径排序选取。${escapeHtml(result.tierRule)}
+  </p>
+  ${
+    result.tiers.length
+      ? `<table class="grid">
+    <thead>
+      <tr><th>档</th><th>日期</th><th>理由</th><th>差在</th></tr>
+    </thead>
+    <tbody>${tierRows}</tbody>
+  </table>`
+      : '<p class="note">本窗口无合格候选，三档为空。</p>'
+  }
+  ${result.tierNote ? `<p class="note">${escapeHtml(result.tierNote)}</p>` : ''}
+
+  <h2>六、已排除的日子<span class="count">${result.excludedDays.length} 天</span></h2>
+  ${
+    result.excludedDays.length
+      ? `<table class="grid">
+    <thead>
+      <tr><th>日期</th><th>阶段</th><th>原因</th></tr>
+    </thead>
+    <tbody>${excludedRows}</tbody>
+  </table>
+  <p class="note">同一日命中多项时全部列出；逐日条数恒等于前置层排除与附加条件跳过之和。</p>`
+      : '<p class="note">本窗口没有被排除的日子。</p>'
+  }
+
   ${paipanSection}
 
-  <h2>${meta.paipan ? '六' : '五'}、说明与边界</h2>
+  <h2>${meta.paipan ? '八' : '七'}、说明与边界</h2>
   <ul>
     <li>本报告为传统规则整理与筛选工具输出，<strong>不构成工程安全、结构鉴定、医疗、法律或规划意见</strong>。</li>
     <li>不承诺准确率；候选日仅表示「未触达本规则集所列禁忌」，不等于适宜施工或必吉。</li>

@@ -6,7 +6,13 @@ import { BEHAVIOR_LABELS } from '@/core/constants/xieji'
 import { ZHI } from '@/core/constants/nayin60'
 import { buildZeRi, mergeZeRiResults, schoolTendencyLabel } from '@/core/engines/zeri'
 import { EXCLUDED_STAGE_LABELS } from '@/core/engines/tiers'
-import type { SchoolConflict, SchoolResult } from '@/core/zeri/types'
+import {
+  CONFLICT_COUNT_NOTE,
+  conflictLinesOf,
+  favorableTextOf,
+  warnedLinesOf,
+} from '@/core/engines/explain'
+import type { SchoolResult } from '@/core/zeri/types'
 import { zeriCategoryOf, zeriQueryForArchive } from '@/core/engines/report'
 import { addDays, todayYmd } from '@/core/utils/date'
 import { useArchiveStore } from '@/stores/archive'
@@ -311,10 +317,16 @@ function evidenceOf(item: ZeRiItem) {
   return { sources: sources.size, gaps, reviews }
 }
 
-function favorableSchools(item: ZeRiItem): number {
-  return item.schools.filter(
-    (school) => school.status === 'FULL' && school.tendency === 'favorable'
-  ).length
+/** 三档日子是否落在当前展示的候选列表里：不在就不给按钮，改明示详情位置。 */
+function isShown(date: string): boolean {
+  return (result.value?.items ?? []).some((item) => item.solarDate === date)
+}
+
+/** 从三档卡定位到该日依据：展开该日详情并滚动过去。 */
+function jumpToDay(date: string) {
+  if (!isShown(date)) return
+  expanded.value = { ...expanded.value, [date]: true }
+  uni.pageScrollTo({ selector: `#day-${date}`, duration: 200 })
 }
 
 function dateParts(date: string) {
@@ -346,12 +358,6 @@ function factsOf(item: ZeRiItem) {
 function openReport() {
   if (!archive.value) return
   uni.navigateTo({ url: `/pages/report/index?id=${archive.value.id}` })
-}
-
-function conflictSchools(item: ZeRiItem, conflict: SchoolConflict): string {
-  return conflict.schools
-    .map((id) => item.schools.find((school) => school.school === id)?.schoolLabel ?? id)
-    .join(' · ')
 }
 
 function createArchive() {
@@ -711,6 +717,14 @@ function createArchive() {
                 </text>
                 <text class="tier-reason">{{ tier.reason }}</text>
                 <text v-if="tier.gap" class="tier-gap">差在：{{ tier.gap }}</text>
+                <text
+                  v-if="isShown(tier.item.solarDate)"
+                  class="tier-link"
+                  @click="jumpToDay(tier.item.solarDate)"
+                >查看该日依据 ›</text>
+                <text v-else class="tier-note">
+                  该日不在当前展示的 {{ result.items.length }} 天内；调大「展示条数」后可在候选列表查看依据。
+                </text>
               </view>
             </view>
             <text v-if="result.tierNote" class="tier-note">{{ result.tierNote }}</text>
@@ -805,6 +819,7 @@ function createArchive() {
           <view
             v-for="item in result.items"
             :key="item.solarDate"
+            :id="`day-${item.solarDate}`"
             class="candidate-card"
             :class="{ 'is-open': expanded[item.solarDate] }"
           >
@@ -873,10 +888,9 @@ function createArchive() {
                   <text class="evidence-value serif is-warn">{{ evidenceOf(item).gaps }}</text>
                   <text class="evidence-label">数据缺口</text>
                 </view>
-                <view class="consensus-tag">
-                  <text class="consensus-small">同向</text>
-                  <text class="consensus-main">{{ favorableSchools(item) }}/5</text>
-                </view>
+              </view>
+              <view class="consensus-line">
+                <text class="consensus-small">{{ favorableTextOf(item) }}</text>
               </view>
 
               <view class="candidate-foot">
@@ -995,24 +1009,39 @@ function createArchive() {
                 </view>
               </view>
 
-              <view v-if="item.conflicts.length" class="detail-block">
+              <view
+                v-if="conflictLinesOf(item).length || warnedLinesOf(item).length || item.warnings.length"
+                class="detail-block is-warm"
+              >
                 <view class="detail-block-head">
-                  <text class="detail-title serif">流派分歧</text>
-                  <text class="detail-note">只标记，不裁定</text>
+                  <text class="detail-title serif">分歧与提示</text>
+                  <text class="detail-note">只解释，不替你决定</text>
                 </view>
-                <view v-for="conflict in item.conflicts" :key="conflict.issue" class="conflict-line">
-                  <text class="conflict-school">{{ conflictSchools(item, conflict) }}</text>
-                  <text class="conflict-text">{{ conflict.issue }}</text>
-                </view>
-              </view>
 
-              <view v-if="item.warnings.length || item.dashaWarnings.length" class="detail-block is-warm">
-                <view class="detail-block-head">
-                  <text class="detail-title serif">提示项</text>
-                  <text class="detail-note">需结合现场与师承复核</text>
+                <view
+                  v-for="(line, index) in conflictLinesOf(item)"
+                  :key="`conflict-${index}`"
+                  class="explain-item"
+                >
+                  <text class="explain-title">流派分歧 · {{ line.schools }}</text>
+                  <text class="explain-text">{{ line.issue }}</text>
+                  <text class="explain-meta">
+                    驱动规则：{{ line.rules.length ? line.rules.join('、') : '未注' }}
+                  </text>
                 </view>
+
+                <view
+                  v-for="(line, index) in warnedLinesOf(item)"
+                  :key="`warned-${index}`"
+                  class="explain-item"
+                >
+                  <text class="explain-title">降级提示 · {{ line.name }}</text>
+                  <text class="explain-text">{{ line.reason }}</text>
+                  <text class="explain-meta">{{ line.stanceText }}</text>
+                </view>
+
                 <text v-for="warning in item.warnings" :key="warning" class="warning-line">{{ warning }}</text>
-                <text v-for="warning in item.dashaWarnings" :key="warning" class="warning-line">{{ warning }}</text>
+                <text v-if="item.conflicts.length" class="explain-footnote">{{ CONFLICT_COUNT_NOTE }}</text>
               </view>
 
               <view class="detail-footer">
@@ -2077,6 +2106,14 @@ function createArchive() {
   line-height: 1.6;
 }
 
+.tier-link {
+  display: block;
+  margin-top: 8rpx;
+  color: var(--accent-deep);
+  font-size: 21rpx;
+  line-height: 1.6;
+}
+
 /* ── 已排除的日子 ─────────────────────────────────────────── */
 
 .excluded-card {
@@ -2822,6 +2859,55 @@ function createArchive() {
   color: var(--ink-3);
   font-size: 21rpx;
   line-height: 1.6;
+}
+
+/* ── 分歧与提示 ───────────────────────────────────────────── */
+
+.explain-item {
+  margin-top: 12rpx;
+  padding: 12rpx 14rpx;
+  border-left: 2rpx solid var(--gold);
+  border-radius: 0 8rpx 8rpx 0;
+  background: rgba(253, 250, 244, 0.7);
+}
+
+.explain-title {
+  display: block;
+  color: var(--ink);
+  font-size: 22rpx;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.explain-text {
+  display: block;
+  margin-top: 4rpx;
+  color: var(--ink-2);
+  font-size: 21rpx;
+  line-height: 1.65;
+}
+
+.explain-meta {
+  display: block;
+  margin-top: 4rpx;
+  color: var(--muted);
+  font-size: 20rpx;
+  line-height: 1.6;
+}
+
+.explain-footnote {
+  display: block;
+  margin-top: 12rpx;
+  color: var(--muted);
+  font-size: 20rpx;
+  line-height: 1.6;
+}
+
+.consensus-line {
+  margin-top: 10rpx;
+  color: var(--muted);
+  font-size: 20rpx;
+  line-height: 1.5;
 }
 
 .detail-footer {

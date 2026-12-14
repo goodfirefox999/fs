@@ -10,7 +10,6 @@ import type {
 import { branchOfMountain, getMountain } from '../constants/shan24'
 import { addDays, solarOf, weekdayLabel } from '../utils/date'
 import { evaluateDay } from '../zeri/evaluate'
-import { SCHOOL_LABELS } from '../zeri/types'
 import { guidanceFor } from '../zeri/dasha'
 import { THREE_LUCKY_STARS, dongGongStarOf } from '../zeri/tables/donggong'
 import { ZERI_CATEGORY_LABELS } from '../constants/xieji'
@@ -179,19 +178,11 @@ export function buildZeRi(query: ZeRiQuery): ZeRiResult {
     if (shensha.level >= 0) {
       reasons.push(`宜忌等第${shensha.levelName}（${shensha.behaviorLabel}）`)
     }
-    for (const warn of evaluation.dasha.warned) {
-      warnings.push(`按当前设置降级为提示：${warn.name}（${warn.reason}）`)
-    }
+    // 降级提示与流派分歧改由结构化字段（dashaWarned / conflicts）承载：
+    // 压缩成一句会让用户只看到「有分歧」而看不到为什么，这里不再重复塞进 warnings。
     const tianxing = evaluation.schools.find((school) => school.school === 'TIAN_XING')
     if (tianxing?.partialReason) {
       warnings.push(`天星流派为部分计算：${tianxing.partialReason}`)
-    }
-    if (evaluation.arbitration.conflicts.length) {
-      warnings.push(
-        `流派之间存在分歧：${evaluation.arbitration.conflicts
-          .map((conflict) => conflict.schools.map((id) => SCHOOL_LABELS[id]).join(' 与 '))
-          .join('；')}，本工具不裁决孰是孰非。`
-      )
     }
     const reviewCount = evaluation.schools
       .flatMap((school) => school.subRules)
@@ -251,6 +242,12 @@ export function buildZeRi(query: ZeRiQuery): ZeRiResult {
       consensus: evaluation.arbitration.consensus,
       consensusFavorable: evaluation.arbitration.consensusFavorable,
       dashaWarnings: evaluation.dasha.warned.map((hit) => hit.name),
+      dashaWarned: evaluation.dasha.warned.map((hit) => ({
+        ruleId: hit.ruleId,
+        name: hit.name,
+        reason: hit.reason,
+        stance: hit.stance,
+      })),
     })
   }
 
@@ -336,7 +333,7 @@ function sortByDateUnique<T extends { solarDate: string }>(list: T[]): T[] {
  * 分片只改「何时出结果」，不改任何判定口径：逐日累加的计数器直接求和；
  * 全池与逐日排除记录按日期排序去重后拼接；items 由全池按日期序截断到展示上限
  * （各片 items 已被各自 maxResults 截断，合并后必须回到全池再截断一次）；
- * 三档在合并后的全池上重算——按片分档会把「这一片里最好」冒充成「全窗首选」；
+ * 三档在合并后的全池上重算——按片分档会把「片内排名靠前」冒充成「全窗首选」；
  * rejections 按 name 聚合；notes 保留各片一致的固定说明，重建含片内数字的范围行与汇总行。
  * 单元测试：tests/merge-zeri.test.ts。
  */

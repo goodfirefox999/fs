@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { buildZeRi, categoryLabel, evaluateCategoryTerms } from '@core/engines/zeri'
+import { EXCLUDED_STAGE_LABELS } from '@core/engines/tiers'
 import { evaluateDay, type DayEvaluation } from '@core/zeri/evaluate'
 import { THREE_LUCKY_STARS, dongGongStarOf } from '@core/zeri/tables/donggong'
 import type { ZeRiResult } from '@core/types'
@@ -120,6 +121,9 @@ const diffTitle = computed(() => {
 
 const exporting = ref(false)
 const exportMessage = ref('')
+/** 逐日排除列表：默认前 12 条，与择日页同口径 */
+const showAllExcluded = ref(false)
+const EXCLUDED_PREVIEW = 12
 
 /** 导出当前选中日期的复核报告（自包含 HTML，可用浏览器打印为 PDF）。 */
 async function exportReport() {
@@ -470,6 +474,66 @@ scan()
           <p v-if="luckyExcluded.samples.length" class="note">
             例：{{ luckyExcluded.samples.join('；') }} —— 吉星值日仍被大煞排除，符合「能解诸凶，唯不能解金神七煞」。
           </p>
+        </section>
+        <section v-if="result?.tiers.length" class="card">
+          <div class="card-title">
+            <span>三档结论</span>
+            <em class="muted">在全部 {{ result.eligible }} 天合格候选中按当前口径排序选取</em>
+          </div>
+          <p class="note">{{ result.tierRule }}</p>
+          <table class="rej">
+            <thead>
+              <tr>
+                <th>档</th>
+                <th>日期</th>
+                <th>理由</th>
+                <th>差在</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="tier in result.tiers" :key="tier.key">
+                <td>{{ tier.label }}</td>
+                <td class="serif">
+                  {{ tier.item.solarDate }} · {{ tier.item.weekDay }} · {{ tier.item.ganZhi }}日
+                </td>
+                <td>{{ tier.reason }}</td>
+                <td class="muted">{{ tier.gap || '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p v-if="result.tierNote" class="note">{{ result.tierNote }}</p>
+        </section>
+        <section v-if="result?.excludedDays.length" class="card">
+          <div class="card-title">
+            <span>已排除的日子</span>
+            <em class="muted">共 {{ result.excludedDays.length }} 天；同一日命中多项时全部列出</em>
+          </div>
+          <table class="rej">
+            <thead>
+              <tr>
+                <th>日期</th>
+                <th>阶段</th>
+                <th>原因</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="day in (showAllExcluded ? result.excludedDays : result.excludedDays.slice(0, EXCLUDED_PREVIEW))"
+                :key="day.solarDate"
+              >
+                <td class="serif">{{ day.solarDate }} · {{ day.weekDay }} · {{ day.ganZhi }}日</td>
+                <td>{{ EXCLUDED_STAGE_LABELS[day.stage] }}</td>
+                <td>{{ day.reasons.join('；') }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <button
+            v-if="result.excludedDays.length > EXCLUDED_PREVIEW"
+            class="linkbtn"
+            @click="showAllExcluded = !showAllExcluded"
+          >
+            {{ showAllExcluded ? '收起' : `展开全部 ${result.excludedDays.length} 条` }}
+          </button>
         </section>
         <section class="card">
           <div class="card-title"><span>筛选说明</span></div>

@@ -226,7 +226,7 @@ describe('A4：三档在全窗合格候选池上分档', () => {
     const result = buildZeRi({ ...QUERY, daysCount: 30 })
     expect(result.tierRule).toBe(TIER_RULE)
     expect(result.tierRule).toContain('条件分降序')
-    expect(result.tierRule).toContain('五派同向数降序')
+    expect(result.tierRule).toContain('已完整计算的派中同向数降序')
     expect(result.tierRule).toContain('日期升序')
   })
 })

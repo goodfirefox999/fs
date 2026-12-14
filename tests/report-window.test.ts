@@ -99,19 +99,52 @@ describe('窗口报告内嵌排盘', () => {
     members: [{ relation: '主命1', birth: { date: '1975-06-01', gender: 'M' } }],
   })
 
-  it('有排盘时出第五节，四派并列', () => {
+  it('有排盘时出第七节，四派并列', () => {
     const html = renderWindowReportHtml(result, { ...META, paipan })
     expect(html).toContain('排盘（同一坐向）')
     for (const label of ['八宅', '玄空飞星', '流年紫白', '仙命']) {
       expect(html, `排盘节缺少「${label}」`).toContain(label)
     }
-    expect(html).toContain('六、说明与边界')
+    expect(html).toContain('八、说明与边界')
   })
 
   it('无排盘时不出该节，章节编号顺延', () => {
     const html = renderWindowReportHtml(result, META)
     expect(html).not.toContain('排盘（同一坐向）')
-    expect(html).toContain('五、说明与边界')
+    expect(html).toContain('七、说明与边界')
+  })
+})
+
+describe('窗口报告：三档与逐日排除', () => {
+  const result = scan()
+  const html = renderWindowReportHtml(result, META)
+
+  it('含三档结论节、排序规则原文与逐日排除节', () => {
+    expect(html).toContain('五、三档结论')
+    expect(html).toContain('六、已排除的日子')
+    expect(html).toContain(result.tierRule)
+    expect(html).toContain(`三档在全部 ${result.eligible} 天合格候选中按当前口径排序选取`)
+  })
+
+  it('三档每档一行，含理由与差在哪', () => {
+    for (const tier of result.tiers) {
+      expect(html).toContain(tier.label)
+      expect(html).toContain(tier.item.solarDate)
+      expect(html).toContain(tier.reason)
+    }
+  })
+
+  it('逐日排除明细逐条落地，条数与对账一致', () => {
+    expect(html).toContain(`${result.excludedDays.length} 天`)
+    for (const day of result.excludedDays.slice(0, 5)) {
+      expect(html).toContain(day.solarDate)
+    }
+    expect(result.excludedDays).toHaveLength(result.rejected + result.unmatched)
+  })
+
+  it('仍然自包含：无外部脚本与样式', () => {
+    expect(html).not.toMatch(/<script\s+src=/i)
+    expect(html).not.toMatch(/<link[^>]+stylesheet/i)
   })
 })
 

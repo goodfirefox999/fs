@@ -1,4 +1,4 @@
-import type { SchoolConflict, SchoolResult } from './zeri/types'
+import type { DashaStance, SchoolConflict, SchoolResult } from './zeri/types'
 
 export type SceneMode = 'YANG' | 'YIN'
 export type Gender = 'M' | 'F'
@@ -375,8 +375,18 @@ export interface ZeRiItem {
   conflicts: SchoolConflict[]
   consensus: 'favorable' | 'mixed' | 'unfavorable' | 'rejected' | 'insufficient'
   consensusFavorable: boolean
-  /** 被产品端降级为提示的大煞 */
+  /** 被产品端降级为提示的大煞（仅名称，保留既有消费方） */
   dashaWarnings: string[]
+  /** 被产品端降级为提示的大煞（结构化：名称 / 理由 / 出处立场），供界面逐条解释 */
+  dashaWarned: ZeRiWarnedHit[]
+}
+
+/** 一条被降级为提示的大煞；stance 为出处立场分档，界面必须走人话文案而不是裸枚举 */
+export interface ZeRiWarnedHit {
+  ruleId: string
+  name: string
+  reason: string
+  stance?: DashaStance
 }
 
 export interface AuspiciousPositions {
@@ -391,7 +401,7 @@ export interface AuspiciousPositions {
 export type ZeRiExclusionStage = 'DASHA' | 'EXTRA'
 
 /**
- * 逐日排除记录：每个被排除的日子一条，日期唯一。
+ * 逐日排除记录：每个被排除的日子一条，同一日期只出现一次。
  *
  * 聚合的 `rejections` 只给「哪条规则排除了几天」，用户看不到「我定的这一天为什么被排除」。
  * 这条记录补上逐日粒度；同一日命中多项时全部列出，不只留第一条。
