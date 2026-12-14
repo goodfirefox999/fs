@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { buildPaipanReport } from '@core/paipan'
+import { VERIFICATION_LABELS } from '@core/zeri/types'
 import type { Tendency } from '@core/zeri/types'
 import type { WorkbenchState } from '../workbench'
 
@@ -92,6 +93,13 @@ const filledDeceased = computed(() => props.state.deceased.filter((p) => p.date)
             <div class="rule-head">
               <span class="rule-name">{{ rule.name }}</span>
               <span v-if="rule.needsHumanReview" class="chip mini warn">复核</span>
+              <span
+                v-if="rule.verification"
+                class="chip mini"
+                :class="rule.verification === 'verified_by_human' ? 'ok' : 'muted'"
+              >
+                {{ VERIFICATION_LABELS[rule.verification] }}
+              </span>
             </div>
             <div class="verdict">{{ rule.verdict ?? '—' }}</div>
             <p v-for="(reason, index) in rule.reasons" :key="index" class="reason">{{ reason }}</p>

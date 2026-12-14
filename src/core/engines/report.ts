@@ -23,6 +23,7 @@ import {
 } from './feixing'
 import { analyzeYinMatch } from './xianming'
 import { buildXuanKong, periodFromYear } from './xuankong'
+import { detectXuanKongPatterns } from './xuankongPatterns'
 import { buildZeRi } from './zeri'
 
 export interface ReportOptions {
@@ -259,6 +260,7 @@ export function buildReport(archive: Archive, options: ReportOptions = {}): Repo
     archiveId: archive.id,
     mode: archive.mode,
     chart,
+    patterns: detectXuanKongPatterns(chart),
     annual,
     monthly,
     bazhai,

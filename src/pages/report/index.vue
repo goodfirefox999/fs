@@ -18,7 +18,10 @@ import { ANNUAL_COVERED_NOTE, annualRowsOf } from '@/core/engines/annualStars'
 import { BAZHAI_TABLE_HINT, buildBaZhaiTable } from '@/core/engines/bazhaiTable'
 import { ANALYSIS_NOTES } from '@/core/engines/analysisNotes'
 import { explainLinesOf } from '@/core/engines/explain'
+import { patternScopeOf } from '@/core/engines/xuankongPatterns'
 import { luckyHourText } from '@/core/zeri/facts'
+import { EVIDENCE_LABELS, VERIFICATION_LABELS } from '@/core/zeri/types'
+import type { EvidenceLevel, VerificationStatus } from '@/core/zeri/types'
 import { readingConfidence } from '@/core/utils/reading'
 import { useArchiveStore } from '@/stores/archive'
 import { useAppStore } from '@/stores/app'
@@ -90,6 +93,10 @@ const selectedMeta = computed(() =>
   selectedPalace.value ? PALACES[selectedPalace.value] : null,
 )
 const patternName = computed(() => report.value?.chart.patternLabel ?? '')
+/** 格局清单口径行：与桌面排盘视图、桌面导出共用同一拼装函数 */
+const patternScope = computed(() =>
+  report.value ? patternScopeOf(report.value.patterns) : { verdict: '', reasons: [] },
+)
 const jianKindLabel = computed(() => {
   const chart = report.value?.chart
   if (!chart) return ''
@@ -242,6 +249,15 @@ function statusTone(status: string) {
   if (status === 'ready') return 'jade'
   if (status === 'partial') return 'gold'
   return 'accent'
+}
+
+/** 证据等级与核对状态：都走集中定义的人话标签，不把裸枚举给用户看 */
+function evidenceLabel(level: EvidenceLevel) {
+  return EVIDENCE_LABELS[level] ?? level
+}
+
+function verificationLabel(status: VerificationStatus) {
+  return VERIFICATION_LABELS[status] ?? status
 }
 </script>
 
@@ -632,6 +648,64 @@ function statusTone(status: string) {
               <text class="legend-item"><text class="dot good-dot" />八白 / 九紫</text>
               <text class="legend-item">运 / 年 / 月</text>
             </view>
+          </view>
+
+          <!-- 格局判定层：与四局并列的附加层，判定函数与桌面端共用同一处 -->
+          <view class="card pattern-card">
+            <view class="card-title">
+              <text>格局清单</text>
+              <text class="tiny muted">{{ patternScope.verdict }}</text>
+            </view>
+
+            <view v-if="!report.patterns.hits.length" class="pattern-empty">
+              <text class="pattern-empty-text">未命中已实现格局。</text>
+            </view>
+
+            <view
+              v-for="hit in report.patterns.hits"
+              :key="hit.code"
+              class="pattern-item"
+            >
+              <view class="pattern-head">
+                <text class="pattern-name serif">{{ hit.name }}</text>
+                <text class="chip">{{ hit.target }}</text>
+              </view>
+              <text class="pattern-basis">{{ hit.basis }}</text>
+              <text class="pattern-source">
+                {{ hit.source.title }} · {{ evidenceLabel(hit.evidence) }} · {{ verificationLabel(hit.verification) }}
+              </text>
+            </view>
+
+            <view class="divider" />
+
+            <view class="pattern-item">
+              <view class="pattern-head">
+                <text class="pattern-name serif">正零神方位</text>
+                <text class="chip">{{ report.patterns.zhengLing.target }}</text>
+              </view>
+              <text class="pattern-basis">{{ report.patterns.zhengLing.basis }}</text>
+              <text v-if="report.patterns.zhengLing.dataGap" class="hint warn">
+                {{ report.patterns.zhengLing.dataGap }}
+              </text>
+              <text class="pattern-source">
+                {{ report.patterns.zhengLing.source.title }} ·
+                {{ evidenceLabel(report.patterns.zhengLing.evidence) }} ·
+                {{ verificationLabel(report.patterns.zhengLing.verification) }}
+              </text>
+            </view>
+
+            <view class="divider" />
+
+            <text
+              v-for="(reason, index) in patternScope.reasons"
+              :key="index"
+              class="hint pattern-scope"
+            >
+              {{ reason }}
+            </text>
+            <text class="hint pattern-scope">
+              格局条目只陈述盘面数值关系，不是吉凶结论；单宫伏吟／反吟在非全盘时必有一宫数值相合。
+            </text>
           </view>
 
           <view v-if="selectedCell && selectedMeta && selectedInsight" class="card detail-card">
@@ -2273,5 +2347,57 @@ function statusTone(status: string) {
 .empty-title {
   color: var(--ink);
   font-size: 34rpx;
+}
+
+/* ═══ 格局清单 ═══ */
+.pattern-item {
+  padding-bottom: 16rpx;
+}
+
+/* 只在连续两条之间画分隔线：首条与分隔线之后的那条都不画 */
+.pattern-item + .pattern-item {
+  padding-top: 16rpx;
+  border-top: 1rpx dashed var(--line);
+}
+
+.pattern-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.pattern-name {
+  font-size: 28rpx;
+  color: var(--ink);
+}
+
+.pattern-basis {
+  display: block;
+  margin-top: 8rpx;
+  color: var(--ink-2);
+  font-size: 24rpx;
+  line-height: 1.65;
+}
+
+.pattern-source {
+  display: block;
+  margin-top: 6rpx;
+  color: var(--muted);
+  font-size: 20rpx;
+  line-height: 1.6;
+}
+
+.pattern-empty {
+  padding: 12rpx 0 4rpx;
+}
+
+.pattern-empty-text {
+  color: var(--ink-2);
+  font-size: 26rpx;
+}
+
+.pattern-scope {
+  display: block;
 }
 </style>

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { buildPaipanReport } from '@core/paipan'
 import { paipanSourceOf } from '@core/paipan/sources'
-import { periodFromYear } from '@core/engines/xuankong'
+import { buildXuanKong, periodFromYear } from '@core/engines/xuankong'
+import { detectXuanKongPatterns } from '@core/engines/xuankongPatterns'
 
 const BASE = {
   mountShan: '子',
@@ -80,6 +81,47 @@ describe('排盘四派并列', () => {
     const report = buildPaipanReport({ ...BASE, deceased: [] })
     const xianMing = report.schools.find((school) => school.school === 'XIAN_MING')!
     expect(xianMing.tendency).toBe('insufficient_data')
+  })
+})
+
+describe('玄空格局判定层接入排盘', () => {
+  const SCOPE_IDS = ['XK_PATTERN_ZHENG_LING', 'XK_PATTERN_SCOPE']
+
+  function patternRules() {
+    const report = buildPaipanReport(BASE)
+    const xuanKong = report.schools.find((school) => school.school === 'XUAN_KONG')!
+    return {
+      xuanKong,
+      hits: xuanKong.subRules.filter(
+        (rule) => rule.ruleId.startsWith('XK_PATTERN_') && !SCOPE_IDS.includes(rule.ruleId),
+      ),
+    }
+  }
+
+  it('玄空卡片带格局条目、正零神与清单口径，且四局条目原样保留', () => {
+    const { xuanKong, hits } = patternRules()
+    const ids = xuanKong.subRules.map((rule) => rule.ruleId)
+    expect(ids).toContain('XK_PATTERN')
+    expect(ids).toContain('XK_PATTERN_ZHENG_LING')
+    expect(ids).toContain('XK_PATTERN_SCOPE')
+    expect(hits.length).toBeGreaterThan(0)
+    expect(xuanKong.extras?.patternHits).toBe(hits.length)
+  })
+
+  it('每条格局条目带命中宫位/星、依据、证据等级与核对状态', () => {
+    for (const rule of patternRules().hits) {
+      expect(rule.verdict, `${rule.ruleId} 缺命中宫位/星`).toBeTruthy()
+      expect(rule.reasons.length, `${rule.ruleId} 缺依据`).toBeGreaterThan(0)
+      expect(rule.source.evidence).toBe('computed')
+      expect(rule.verification).toBe('unverified')
+      expect(rule.needsHumanReview).toBe(false)
+    }
+  })
+
+  it('与小程序报告页同源：条目名称与判定函数输出逐条一致', () => {
+    const chart = buildXuanKong({ period: periodFromYear(BASE.year), sittingDeg: BASE.sittingDeg })
+    const direct = detectXuanKongPatterns(chart)
+    expect(patternRules().hits.map((rule) => rule.name)).toEqual(direct.hits.map((hit) => hit.name))
   })
 })
 

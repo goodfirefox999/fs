@@ -108,10 +108,24 @@ describe('窗口报告内嵌排盘', () => {
     expect(html).toContain('九、说明与边界')
   })
 
+  it('排盘节带格局条目、命中宫位/星与核对状态', () => {
+    const html = renderWindowReportHtml(result, { ...META, paipan })
+    expect(html).toContain('格局清单口径')
+    expect(html).toContain('正零神方位')
+    expect(html).toContain('原文未核对')
+    expect(html).toContain('已计算验证')
+    expect(html).toContain('未实现（各派判定条件分歧）')
+    // 有排盘时说明段落如实写明格局层标「算」，不得沿用「没有任何一条达到算」
+    expect(html).toContain('排盘格局层')
+    expect(html).not.toContain('当前没有任何一条达到「核」或「算」')
+  })
+
   it('无排盘时不出该节，章节编号顺延', () => {
     const html = renderWindowReportHtml(result, META)
     expect(html).not.toContain('排盘（同一坐向）')
     expect(html).toContain('八、说明与边界')
+    // 没有排盘节时，择日规则仍无一条达到「核」或「算」
+    expect(html).toContain('当前没有任何一条达到「核」或「算」')
   })
 })
 

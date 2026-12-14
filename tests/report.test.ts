@@ -10,6 +10,7 @@ import {
   zeriCategoryOf,
 } from '@/core/engines/report'
 import { periodFromYear } from '@/core/engines/xuankong'
+import { detectXuanKongPatterns } from '@/core/engines/xuankongPatterns'
 import type { Archive, ContentBundle } from '@/core/types'
 
 const bundle = JSON.parse(
@@ -186,5 +187,19 @@ describe('报告锚点 asOfDate：同一份档案在任何一天打开都是同�
     // 2026-01-01T00:00:00Z 在 UTC-8 的本地日期是 2025-12-31；取本地日期会让同一份档案随机器变 hash
     expect(ymdUtcOf(1767225600000)).toBe('2026-01-01')
     expect(ymdUtcOf(Date.UTC(2026, 11, 31, 23, 59, 59))).toBe('2026-12-31')
+  })
+})
+
+describe('报告内嵌格局判定层', () => {
+  it('report.patterns 与判定函数同源，且四局 pattern/flags 不被改动', () => {
+    const report = buildReport(yangArchive(2008), { contents: bundle, unlocked: true })
+    const direct = detectXuanKongPatterns(report.chart)
+    expect(report.patterns).toEqual(direct)
+    expect(report.patterns.hits.length).toBeGreaterThan(0)
+    expect(report.patterns.implemented.length).toBeGreaterThan(0)
+    expect(report.patterns.unimplemented).toContain('城门')
+    // 四局仍是四局：附加层不挤占、不改名
+    expect(report.chart.pattern).toBe('SHUANG_XING_DAO_XIANG')
+    expect(report.chart.flags).toEqual(['SHUANG_XING_DAO_XIANG'])
   })
 })

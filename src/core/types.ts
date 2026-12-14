@@ -1,4 +1,11 @@
-import type { DashaStance, SchoolConflict, SchoolResult } from './zeri/types'
+import type {
+  DashaStance,
+  EvidenceLevel,
+  SchoolConflict,
+  SchoolResult,
+  SourceRef,
+  VerificationStatus,
+} from './zeri/types'
 
 export type SceneMode = 'YANG' | 'YIN'
 export type Gender = 'M' | 'F'
@@ -130,6 +137,72 @@ export interface XuanKongChart {
   tiGuaUsed: boolean
   jianKind: JianXiangKind
   warnings: string[]
+}
+
+/**
+ * 格局判定层（附加层）的格局代码。
+ *
+ * 与四局 `PatternCode` 并列：四局回答「当运星到哪一宫」，本层回答
+ * 「盘面数值关系成不成立」。两者可同盘并存，本层不挤占、不改名四局。
+ */
+export type XuanKongPatternCode =
+  | 'FU_MU_SAN_BAN'
+  | 'LIAN_ZHU_SAN_BAN'
+  | 'SHAN_HE_SHI'
+  | 'XIANG_HE_SHI'
+  | 'SHAN_XIANG_HE_SHI'
+  | 'QUAN_PAN_FU_YIN_SHAN'
+  | 'QUAN_PAN_FU_YIN_XIANG'
+  | 'DAN_GONG_FU_YIN_SHAN'
+  | 'DAN_GONG_FU_YIN_XIANG'
+  | 'QUAN_PAN_FAN_YIN_SHAN'
+  | 'QUAN_PAN_FAN_YIN_XIANG'
+  | 'DAN_GONG_FAN_YIN_SHAN'
+  | 'DAN_GONG_FAN_YIN_XIANG'
+  | 'SHAN_RU_QIU'
+  | 'XIANG_RU_QIU'
+
+/** 一条命中的格局：名称、命中宫位/星、依据一句话、出处与核对状态。 */
+export interface XuanKongPatternHit {
+  code: XuanKongPatternCode
+  /** 格局名称，如「单宫伏吟（山星）」 */
+  name: string
+  /** 命中宫位（洛书宫）：全盘格局列九宫，单宫格局列命中宫，入囚列中宫 */
+  palaces: PalaceId[]
+  /** 命中宫位与星的可读串，如「离宫（山星 9）」 */
+  target: string
+  /** 判定依据一句话 */
+  basis: string
+  source: SourceRef
+  evidence: EvidenceLevel
+  verification: VerificationStatus
+}
+
+/**
+ * 正零神方位：正神取当运数所在洛书宫，零神取（10 − 当运数）所在洛书宫。
+ *
+ * 它是「当运与方位的关系」，不是命中型格局，所以单列而不进 `hits`。
+ * 五运两套对标实现口径不一致且需年份区分前后十年，标为未计算。
+ */
+export interface XuanKongZhengLing {
+  available: boolean
+  zhengPalace: PalaceId | null
+  lingPalace: PalaceId | null
+  target: string
+  basis: string
+  source: SourceRef
+  evidence: EvidenceLevel
+  verification: VerificationStatus
+  dataGap?: string
+}
+
+export interface XuanKongPatternResult {
+  hits: XuanKongPatternHit[]
+  zhengLing: XuanKongZhengLing
+  /** 已实现格局清单：无命中时界面必须展示，不得留空 */
+  implemented: string[]
+  /** 因各派判定条件分歧而未实现的项目，界面一并列出以免误导为「已穷尽」 */
+  unimplemented: string[]
 }
 
 export interface MingGuaInfo {
@@ -538,6 +611,8 @@ export interface Report {
   archiveId: string
   mode: SceneMode
   chart: XuanKongChart
+  /** 格局判定层结果（附加层，与四局并列；判定函数与桌面端共用同一处） */
+  patterns: XuanKongPatternResult
   annual: AnnualInfo
   monthly?: MonthlyInfo
   bazhai?: BaZhaiResult

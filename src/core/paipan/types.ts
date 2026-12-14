@@ -15,7 +15,7 @@
  * 把不同问题的答案判成「冲突」是伪造分歧。
  */
 
-import type { SourceRef, Tendency } from '../zeri/types'
+import type { SourceRef, Tendency, VerificationStatus } from '../zeri/types'
 
 export type PaipanSchoolId = 'BA_ZHAI' | 'XUAN_KONG' | 'FEI_XING' | 'XIAN_MING'
 
@@ -47,6 +47,11 @@ export interface PaipanSubRule {
   dataGap?: string
   /** 该条是否需要人工复核（流派分歧大、或依赖未核对的出处） */
   needsHumanReview: boolean
+  /**
+   * 核对状态：`unverified`＝原文未逐条核对。
+   * 与证据等级是两件事：证据等级说「怎么验证的」，核对状态说「有没有人核对过原文」。
+   */
+  verification?: VerificationStatus
 }
 
 export interface PaipanSchoolResult {

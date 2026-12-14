@@ -14,6 +14,7 @@ import type {
 } from '../types'
 import type { Tendency } from '../zeri/types'
 import { palaceLabel } from '../engines/feixing'
+import { detectXuanKongPatterns, patternScopeOf } from '../engines/xuankongPatterns'
 import { paipanSourceOf } from './sources'
 import type { PaipanSchoolResult, PaipanSubRule } from './types'
 import { PAIPAN_SCHOOL_LABELS } from './types'
@@ -141,6 +142,45 @@ export function adaptXuanKong(chart: XuanKongChart): PaipanSchoolResult {
     })
   }
 
+  // 格局判定层：与四局并列的附加层。小程序报告页、桌面排盘视图与桌面导出
+  // 都读这一份结果（判定函数只有 core/engines/xuankongPatterns 一处）。
+  const patterns = detectXuanKongPatterns(chart)
+  for (const hit of patterns.hits) {
+    subRules.push({
+      ruleId: `XK_PATTERN_${hit.code}`,
+      name: hit.name,
+      verdict: hit.target,
+      reasons: [hit.basis],
+      source: hit.source,
+      // 判定是数值关系陈述，证据等级与核对状态已随条目给出，不另标「需人工复核」——
+      // 否则每张盘都会因为单宫项在结构上必中而被标成含复核项。
+      needsHumanReview: false,
+      verification: hit.verification,
+    })
+  }
+  subRules.push({
+    ruleId: 'XK_PATTERN_ZHENG_LING',
+    name: '正零神方位',
+    verdict: patterns.zhengLing.target,
+    reasons: [
+      patterns.zhengLing.basis,
+      ...(patterns.zhengLing.dataGap ? [patterns.zhengLing.dataGap] : []),
+    ],
+    source: patterns.zhengLing.source,
+    needsHumanReview: false,
+    verification: patterns.zhengLing.verification,
+  })
+  const scope = patternScopeOf(patterns)
+  subRules.push({
+    ruleId: 'XK_PATTERN_SCOPE',
+    name: '格局清单口径',
+    verdict: scope.verdict,
+    reasons: scope.reasons,
+    source,
+    needsHumanReview: false,
+    verification: 'unverified',
+  })
+
   return {
     school: 'XUAN_KONG',
     schoolLabel: PAIPAN_SCHOOL_LABELS.XUAN_KONG,
@@ -154,6 +194,7 @@ export function adaptXuanKong(chart: XuanKongChart): PaipanSchoolResult {
       pattern: chart.pattern,
       isJianXiang: chart.isJianXiang,
       tiGuaUsed: chart.tiGuaUsed,
+      patternHits: patterns.hits.length,
     },
   }
 }

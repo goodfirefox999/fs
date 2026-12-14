@@ -58,6 +58,12 @@ export const EVIDENCE_MARKS: Record<EvidenceLevel, string> = {
 /** 只能由人工从 unverified 改为 verified_by_human，代码与 AI 一律不得升级。 */
 export type VerificationStatus = 'unverified' | 'verified_by_human'
 
+/** 核对状态的人话标签：界面必须走这里，不得把裸枚举直接给用户看。 */
+export const VERIFICATION_LABELS: Record<VerificationStatus, string> = {
+  unverified: '原文未核对',
+  verified_by_human: '已人工核对',
+}
+
 export type Tendency = 'favorable' | 'neutral' | 'unfavorable' | 'insufficient_data'
 
 export type PackStatus = 'FULL' | 'PARTIAL' | 'UNAVAILABLE'

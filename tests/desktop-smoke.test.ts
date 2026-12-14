@@ -41,6 +41,10 @@ describe('桌面工作台', () => {
     for (const label of ['八宅', '玄空飞星', '流年紫白', '仙命']) {
       expect(wrapper.text(), `排盘页缺少「${label}」卡片`).toContain(label)
     }
+    // 玄空卡片带格局判定层（附加层，不挤占四局）与核对状态
+    expect(wrapper.text()).toContain('格局清单口径')
+    expect(wrapper.text()).toContain('正零神方位')
+    expect(wrapper.text()).toContain('原文未核对')
 
     // 罗盘：读数面板与采用按钮
     await navs[2].trigger('click')

@@ -11,6 +11,7 @@ import type { PaipanReport } from '@core/paipan'
 import { RULE_PACK_VERSION } from '@core/zeri/version'
 import { EXCLUDED_STAGE_LABELS } from '@core/engines/tiers'
 import { luckyHourText } from '@core/zeri/facts'
+import { VERIFICATION_LABELS } from '@core/zeri/types'
 import { PRINT_HINT, REPORT_CSS, TENDENCY_LABEL, escapeHtml, evidenceTag, renderAttribution, tendencySummary } from './shared'
 
 export interface WindowReportMeta {
@@ -135,7 +136,11 @@ export function renderWindowReportHtml(result: ZeRiResult, meta: WindowReportMet
               <td>${escapeHtml(rule.name)}</td>
               <td class="serif">${escapeHtml(rule.verdict ?? '—')}</td>
               <td class="muted">${escapeHtml(rule.reasons.join('；') || rule.dataGap || '—')}</td>
-              <td>${evidenceTag(rule.source.evidence)}</td>
+              <td>${evidenceTag(rule.source.evidence)}${
+                rule.verification
+                  ? `<span class="muted"> · ${escapeHtml(VERIFICATION_LABELS[rule.verification])}</span>`
+                  : ''
+              }</td>
             </tr>`,
             )
             .join('')}
@@ -262,7 +267,11 @@ export function renderWindowReportHtml(result: ZeRiResult, meta: WindowReportMet
   <ul>
     <li>本报告为传统规则整理与筛选工具输出，<strong>不构成工程安全、结构鉴定、医疗、法律或规划意见</strong>。</li>
     <li>不承诺准确率；候选日仅表示「未触达本规则集所列禁忌」，不等于适宜施工或必吉。</li>
-    <li>每条规则都标了<strong>证据等级</strong>：<strong>核</strong>＝原文已核对、<strong>算</strong>＝已计算验证、<strong>通</strong>＝公认出处但原文未核对、<strong>派</strong>＝流派口径。<strong>当前没有任何一条达到「核」或「算」</strong>，凡标「通」「派」者请勿当作已确认的定论。</li>
+    <li>每条规则都标了<strong>证据等级</strong>：<strong>核</strong>＝原文已核对、<strong>算</strong>＝已计算验证、<strong>通</strong>＝公认出处但原文未核对、<strong>派</strong>＝流派口径。${
+      meta.paipan
+        ? '排盘格局层（三般卦／合十／伏吟反吟／入囚／正零神）的判定条件已与三套独立实现逐局对拍（@soul-atelier/xuankong、voidforall/fengshui.skill、Brhiza/mingyu），标「算」，但原文仍未逐条核对；其余规则没有一条达到「核」或「算」，凡标「通」「派」者请勿当作已确认的定论。'
+        : '<strong>当前没有任何一条达到「核」或「算」</strong>，凡标「通」「派」者请勿当作已确认的定论。'
+    }</li>
     <li>涉及施工、地质、消防与纪念地事项，须由专业人士现场复核后再决定。</li>
   </ul>
 
