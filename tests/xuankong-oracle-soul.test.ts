@@ -91,12 +91,13 @@ describe('玄空格局：与 @soul-atelier/xuankong 交叉校验', () => {
   const xiaGua = rows.filter((row) => row.kind === '下卦')
   const NINE = ['坎', '坤', '震', '巽', '中', '乾', '兑', '艮', '离']
 
-  it('216 局下卦：格局名称与命中宫位逐条一致（七星打劫本批未实现，不参与比对）', () => {
+  it('216 局下卦：格局名称与命中宫位逐条一致（七星打劫未实现、城门另测，不参与比对）', () => {
     for (const row of xiaGua) {
       const result = detectXuanKongPatterns(
         buildXuanKong({ period: row.yun, sittingDeg: row.sitDeg }),
       )
       const ours = result.hits
+        .filter((hit) => !hit.code.startsWith('CHENG_MEN_'))
         .map((hit) => ({
           name: hit.name,
           palaces: hit.palaces.map((palace) => PALACES[palace as PalaceId].trigram).sort(),

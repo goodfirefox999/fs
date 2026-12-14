@@ -6,6 +6,7 @@
  *
  * 它覆盖 voidforall 未实现的三项：单宫伏吟/反吟、入囚、山向合十。
  * 盘面本身由 xuankong-oracle-voidforall.test.ts 钉住（两套 fixture 用同一套 yun + sitDeg），这里只比判定结果。
+ * 城门在 mingyu 里是独立函数 castleGate、不在 combinations 内，由 xuankong-chengmen.test.ts 单独对拍。
  */
 import { describe, expect, it } from 'vitest'
 import oracle from './fixtures/xuankong-patterns-mingyu.json'
@@ -35,7 +36,8 @@ describe('玄空格局判定：与 Brhiza/mingyu 交叉校验', () => {
     for (const row of rows) {
       const chart = buildXuanKong({ period: row.yun, sittingDeg: row.sitDeg })
       const ours = detectXuanKongPatterns(chart)
-        .hits.map((hit) => ({
+        .hits.filter((hit) => !hit.code.startsWith('CHENG_MEN_'))
+        .map((hit) => ({
           name: hit.name,
           palaces: hit.palaces.map((palace) => PALACES[palace as PalaceId].trigram).sort(),
         }))

@@ -14,7 +14,7 @@ import type {
 } from '../types'
 import type { Tendency } from '../zeri/types'
 import { palaceLabel } from '../engines/feixing'
-import { detectXuanKongPatterns, patternScopeOf } from '../engines/xuankongPatterns'
+import { detectXuanKongPatterns, isSecondaryPatternHit, patternScopeOf } from '../engines/xuankongPatterns'
 import { paipanSourceOf } from './sources'
 import type { PaipanSchoolResult, PaipanSubRule } from './types'
 import { PAIPAN_SCHOOL_LABELS } from './types'
@@ -150,12 +150,13 @@ export function adaptXuanKong(chart: XuanKongChart): PaipanSchoolResult {
       ruleId: `XK_PATTERN_${hit.code}`,
       name: hit.name,
       verdict: hit.target,
-      reasons: [hit.basis],
+      reasons: hit.caveat ? [hit.basis, hit.caveat] : [hit.basis],
       source: hit.source,
       // 判定是数值关系陈述，证据等级与核对状态已随条目给出，不另标「需人工复核」——
       // 否则每张盘都会因为单宫项在结构上必中而被标成含复核项。
       needsHumanReview: false,
       verification: hit.verification,
+      tier: isSecondaryPatternHit(hit) ? 'SECONDARY' : 'PRIMARY',
     })
   }
   subRules.push({

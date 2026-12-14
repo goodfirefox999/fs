@@ -114,10 +114,27 @@ describe('窗口报告内嵌排盘', () => {
     expect(html).toContain('正零神方位')
     expect(html).toContain('原文未核对')
     expect(html).toContain('已计算验证')
-    expect(html).toContain('未实现（各派判定条件分歧）')
+    expect(html).toContain('未实现（各派判定条件分歧或仅单源）')
     // 有排盘时说明段落如实写明格局层标「算」，不得沿用「没有任何一条达到算」
     expect(html).toContain('排盘格局层')
     expect(html).not.toContain('当前没有任何一条达到「核」或「算」')
+  })
+
+  it('排盘节把单宫伏吟／反吟放进次级区，并写明必中原因', () => {
+    const html = renderWindowReportHtml(result, { ...META, paipan })
+    expect(html).toContain('单宫伏吟/反吟（结构性必中，仅供逐宫参考）')
+    expect(html).toContain('顺飞的盘必有一宫与元旦盘本宫数相加为十')
+    expect(html).toContain('逆飞的盘必有一宫等于元旦盘本宫数')
+    expect(html).toContain('不是稀有格局，也不表示凶兆')
+  })
+
+  it('城门条目在导出里带口径限制句，不宣称已开已用', () => {
+    const html = renderWindowReportHtml(result, { ...META, paipan })
+    if (html.includes('正城门') || html.includes('副城门')) {
+      expect(html).toContain('须结合实地门路、水口与来去水核实')
+      expect(html).toContain('不判定城门是否已开或已用')
+    }
+    expect(html).toContain('城门（正／副，旺星到位）')
   })
 
   it('无排盘时不出该节，章节编号顺延', () => {

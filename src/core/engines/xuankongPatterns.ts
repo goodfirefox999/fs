@@ -3,8 +3,9 @@
  *
  * 只实现判定条件在两套以上独立实现中一致的格局：
  * 三般卦（父母／连珠）、合十（山星与运盘、向星与运盘、山星与向星）、
- * 伏吟与反吟（全盘／单宫，山星与向星分开判）、入囚（山星／向星）、正零神方位。
- * 城门、七星打劫、照神各派判定条件分歧，本批不写判定，只列在 `unimplemented`。
+ * 伏吟与反吟（全盘／单宫，山星与向星分开判）、入囚（山星／向星）、
+ * 城门（正／副，旺星到位）、正零神方位。
+ * 假城门、城门换运升格、七星打劫、照神各派判定条件分歧或仅单源，不写判定，只列在 `unimplemented`。
  *
  * 每条结果带名称、命中宫位/星、依据一句话、出处与核对状态：
  * `evidence: 'computed'` 表示判定条件已与独立实现逐局对拍一致，
@@ -13,6 +14,9 @@
  *
  * 与四局 `pattern` / `flags` 是并列关系：四局回答「当运星到哪一宫」，
  * 本层回答「盘面数值关系成不成立」，同盘可并存，本层不挤占、不改名四局。
+ *
+ * 呈现分层（数据层不动）：全盘伏吟／反吟与其余格局同级；
+ * 单宫伏吟／反吟在结构上必中，归入次级区，见 `partitionPatternHits`。
  */
 
 import type {
@@ -26,6 +30,9 @@ import type {
 } from '../types'
 import type { EvidenceLevel, SourceRef, VerificationStatus } from '../zeri/types'
 import { PALACES, PALACE_IDS } from '../constants/luoshu'
+import { SHAN_24_LIST, getMountain } from '../constants/shan24'
+import { flyNinePalaces } from './feixing'
+import { findMountainByGongAndYuan } from './xuankong'
 
 const EVIDENCE: EvidenceLevel = 'computed'
 const VERIFICATION: VerificationStatus = 'unverified'
@@ -34,13 +41,16 @@ const LOCUS = '清·沈竹礽，民国刊本；本项目未逐条核对原书卷
 const MODERN =
   '判定条件已与三套独立实现逐局对拍：@soul-atelier/xuankong v0.4.0（MIT）下卦 216 局、' +
   'voidforall/fengshui.skill（MIT）下卦 216 局与替卦 216 局、Brhiza/mingyu（MIT）同一批 432 局的判定结果'
+const MODERN_TWO_SOURCES =
+  '判定条件已与两套独立实现逐局对拍：@soul-atelier/xuankong v0.4.0（MIT）与 Brhiza/mingyu（MIT），' +
+  '下卦 216 局与替卦 216 局共 432 局'
 
-function sourceOf(code: string, title: string, lineageNote: string): SourceRef {
+function sourceOf(code: string, title: string, lineageNote: string, modern = MODERN): SourceRef {
   return {
     id: `XK_PATTERN_${code}`,
     title,
     locus: LOCUS,
-    modern: MODERN,
+    modern,
     lineageNote,
     evidence: EVIDENCE,
   }
@@ -93,6 +103,23 @@ const ZHENG_LING_SOURCE = sourceOf(
     'Brhiza/mingyu 一致；照神三方口径不一，未实现；五运两源口径不一致且须按年份区分前后十年，标为未计算。'
 )
 
+/**
+ * 城门口径限制句：盘面条件成立不等于现实结论。
+ *
+ * 无外气口输入时不得宣称城门已开或已用——这句话随每条城门条目一同展示，三端同源。
+ */
+export const CHENG_MEN_CAVEAT =
+  '城门成立只表示盘面条件满足，须结合实地门路、水口与来去水核实；盘面条件本身不构成结论，本工具不判定城门是否已开或已用。'
+
+const CHENG_MEN_SOURCE = sourceOf(
+  'CHENG_MEN',
+  '《沈氏玄空学》城门诀（正／副城门，旺星到位）',
+  '候选宫（向首宫左右邻宫）、正副（与向首洛书数差 5 者为正）与成立条件（该宫运盘星入中、' +
+    '按其本宫同元龙山阴阳飞布后该宫得当运数；运盘星为五黄时借当运本宫同元山定顺逆）' +
+    '与 @soul-atelier/xuankong、Brhiza/mingyu 一致；假城门（生气或向盘旺生水神）与换运升格仅 mingyu 单源，未实现。',
+  MODERN_TWO_SOURCES
+)
+
 /** 已实现格局清单：无命中时界面必须展示，不得留空。 */
 export const XUAN_KONG_PATTERN_IMPLEMENTED: string[] = [
   '父母三般卦',
@@ -103,11 +130,23 @@ export const XUAN_KONG_PATTERN_IMPLEMENTED: string[] = [
   '伏吟（全盘／单宫，山星与向星分别判定）',
   '反吟（全盘／单宫，山星与向星分别判定）',
   '入囚（山星／向星）',
+  '城门（正／副，旺星到位）',
   '正零神方位',
 ]
 
-/** 因各派判定条件分歧而未实现的项目；界面一并列出，以免被读成「已穷尽」。 */
-export const XUAN_KONG_PATTERN_UNIMPLEMENTED: string[] = ['城门', '七星打劫', '照神']
+/** 因各派判定条件分歧或仅单源而未实现的项目；界面一并列出，以免被读成「已穷尽」。 */
+export const XUAN_KONG_PATTERN_UNIMPLEMENTED: string[] = [
+  '假城门（生气或向盘旺生水神，单源）',
+  '城门换运升格（单源）',
+  '七星打劫',
+  '照神',
+]
+
+/** 次级区标题与说明：单宫伏吟／反吟在结构上必中，默认不与三般卦、合十等同级平铺。 */
+export const XUAN_KONG_PATTERN_SECONDARY_TITLE = '单宫伏吟/反吟（结构性必中，仅供逐宫参考）'
+export const XUAN_KONG_PATTERN_SECONDARY_NOTE =
+  '非全盘时，顺飞的盘必有一宫与元旦盘本宫数相加为十（单宫反吟），逆飞的盘必有一宫等于元旦盘本宫数（单宫伏吟）：' +
+  '这是飞布结构的固有结果，不是稀有格局，也不表示凶兆；仅供逐宫核对数值用。'
 
 type Plate = 'shan' | 'xiang'
 
@@ -218,6 +257,49 @@ export function zhengLingOf(period: number): XuanKongZhengLing {
     evidence: EVIDENCE,
     verification: VERIFICATION,
   }
+}
+
+/**
+ * 城门（最小口径）：向首宫的左右邻宫各判一次，成立条件为「旺星到位」。
+ *
+ * - 候选宫：向首宫在八宫环上的左右邻宫（二十四山环上隔三山即邻宫）。
+ * - 正／副：与向首宫洛书数相差 5 的那一宫为正城门，另一宫为副城门。
+ * - 成立：该宫运盘星入中，按「该星本宫（洛书宫）同元龙山」的阴阳飞布后，该宫得当运数；
+ *   运盘星为五黄时无元旦卦宫，借当运本宫的同元龙山定顺逆。
+ *
+ * 只表示盘面条件满足，须结合实地门路、水口与来去水核实（见 `CHENG_MEN_CAVEAT`）；
+ * 假城门与换运升格是单源口径，不在本层。
+ */
+export function chengMenHits(chart: XuanKongChart): XuanKongPatternHit[] {
+  const facing = getMountain(chart.facing.shan)
+  const hits: XuanKongPatternHit[] = []
+  for (const step of [-3, 3]) {
+    const flank = SHAN_24_LIST[(facing.index + step + 24) % 24]
+    const palace = chart.palaces.find((item) => item.palace === flank.gong)
+    if (!palace) continue
+    const yunStar = palace.yun
+    const homeGong = (yunStar === 5 ? chart.period : yunStar) as PalaceId
+    const reference = findMountainByGongAndYuan(homeGong, facing.yuan)
+    const arrival = flyNinePalaces(yunStar, reference.yinYang).byPalace[flank.gong]
+    if (arrival !== chart.period) continue
+    const isZheng = Math.abs(flank.gong - chart.facing.palace) === 5
+    hits.push({
+      code: isZheng ? 'CHENG_MEN_ZHENG' : 'CHENG_MEN_FU',
+      name: isZheng ? '正城门' : '副城门',
+      palaces: [flank.gong],
+      target: `${PALACES[flank.gong].trigram}宫（${PALACES[flank.gong].direction}）`,
+      basis:
+        `向首${facing.name}的邻宫${PALACES[flank.gong].trigram}宫：运盘星${yunStar}入中，` +
+        `按该星本宫${PALACES[homeGong].trigram}宫同元龙山${reference.name}的阴阳飞布后，` +
+        `该宫得${chart.period}（旺星到位）。`,
+      caveat: CHENG_MEN_CAVEAT,
+      source: CHENG_MEN_SOURCE,
+      evidence: EVIDENCE,
+      verification: VERIFICATION,
+    })
+  }
+  // 正城门在前，副城门在后
+  return hits.sort((a, b) => (a.code === b.code ? 0 : a.code === 'CHENG_MEN_ZHENG' ? -1 : 1))
 }
 
 /**
@@ -369,6 +451,9 @@ export function detectXuanKongPatterns(chart: XuanKongChart): XuanKongPatternRes
     })
   }
 
+  // 城门：盘面条件判定，不含实地门路与水口。
+  hits.push(...chengMenHits(chart))
+
   return {
     hits,
     zhengLing: zhengLingOf(chart.period),
@@ -385,19 +470,50 @@ export function patternHitOf(
   return result.hits.find((hit) => hit.code === code)
 }
 
+const SECONDARY_CODES = new Set<XuanKongPatternCode>([
+  'DAN_GONG_FU_YIN_SHAN',
+  'DAN_GONG_FU_YIN_XIANG',
+  'DAN_GONG_FAN_YIN_SHAN',
+  'DAN_GONG_FAN_YIN_XIANG',
+])
+
+/**
+ * 呈现分层：判定结果不动，只把单宫伏吟／反吟分到次级区。
+ *
+ * 单宫项在非全盘时必有一宫命中（顺飞必单宫反吟、逆飞必单宫伏吟），
+ * 与三般卦、合十、全盘项同级平铺会被读成「每盘都犯」，所以三端统一走这个分层。
+ */
+export function isSecondaryPatternHit(hit: XuanKongPatternHit): boolean {
+  return SECONDARY_CODES.has(hit.code)
+}
+
+export function partitionPatternHits(result: XuanKongPatternResult): {
+  primary: XuanKongPatternHit[]
+  secondary: XuanKongPatternHit[]
+} {
+  return {
+    primary: result.hits.filter((hit) => !isSecondaryPatternHit(hit)),
+    secondary: result.hits.filter((hit) => isSecondaryPatternHit(hit)),
+  }
+}
+
 /** 清单口径行：两端（小程序报告页、桌面排盘与导出）共用同一拼装，避免各写一份文案。 */
 export interface XuanKongPatternScope {
-  /** 命中数；无命中时必须是「未命中已实现格局」，不得留空 */
+  /** 主要格局命中数；无命中时必须是「未命中已实现格局」，不得留空 */
   verdict: string
   reasons: string[]
 }
 
 export function patternScopeOf(result: XuanKongPatternResult): XuanKongPatternScope {
+  const { primary, secondary } = partitionPatternHits(result)
   return {
-    verdict: result.hits.length ? `命中 ${result.hits.length} 项` : '未命中已实现格局',
+    verdict: primary.length ? `命中 ${primary.length} 项` : '未命中已实现格局',
     reasons: [
       `已实现：${result.implemented.join('、')}`,
-      `未实现（各派判定条件分歧）：${result.unimplemented.join('、')}`,
+      `未实现（各派判定条件分歧或仅单源）：${result.unimplemented.join('、')}`,
+      ...(secondary.length
+        ? [`${XUAN_KONG_PATTERN_SECONDARY_TITLE}：${secondary.length} 项，归入次级区，不计入命中。`]
+        : []),
     ],
   }
 }

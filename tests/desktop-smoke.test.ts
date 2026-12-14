@@ -45,6 +45,8 @@ describe('桌面工作台', () => {
     expect(wrapper.text()).toContain('格局清单口径')
     expect(wrapper.text()).toContain('正零神方位')
     expect(wrapper.text()).toContain('原文未核对')
+    // 次级区：结构性必中的单宫项不与主要格局同级平铺
+    expect(wrapper.text()).toContain('单宫伏吟/反吟（结构性必中，仅供逐宫参考）')
 
     // 罗盘：读数面板与采用按钮
     await navs[2].trigger('click')

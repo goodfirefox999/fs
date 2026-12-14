@@ -161,6 +161,8 @@ export type XuanKongPatternCode =
   | 'DAN_GONG_FAN_YIN_XIANG'
   | 'SHAN_RU_QIU'
   | 'XIANG_RU_QIU'
+  | 'CHENG_MEN_ZHENG'
+  | 'CHENG_MEN_FU'
 
 /** 一条命中的格局：名称、命中宫位/星、依据一句话、出处与核对状态。 */
 export interface XuanKongPatternHit {
@@ -173,6 +175,11 @@ export interface XuanKongPatternHit {
   target: string
   /** 判定依据一句话 */
   basis: string
+  /**
+   * 口径限制句（如城门）：盘面条件成立不等于现实结论，界面必须与条目一同展示。
+   * 只陈述「须结合什么核实」，不宣称已开、已用或有效。
+   */
+  caveat?: string
   source: SourceRef
   evidence: EvidenceLevel
   verification: VerificationStatus

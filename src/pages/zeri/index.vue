@@ -1591,7 +1591,8 @@ function createArchive() {
 
 .range-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  /* 两项各占整行：扫描范围是四档分段控件，挤在半行里会把「180天」折成两行 */
+  grid-template-columns: minmax(0, 1fr);
   gap: 14rpx;
   margin-top: 22rpx;
 }

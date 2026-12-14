@@ -7,11 +7,15 @@
  */
 
 import type { ZeRiResult } from '@core/types'
-import type { PaipanReport } from '@core/paipan'
+import type { PaipanReport, PaipanSubRule } from '@core/paipan'
 import { RULE_PACK_VERSION } from '@core/zeri/version'
 import { EXCLUDED_STAGE_LABELS } from '@core/engines/tiers'
 import { luckyHourText } from '@core/zeri/facts'
 import { VERIFICATION_LABELS } from '@core/zeri/types'
+import {
+  XUAN_KONG_PATTERN_SECONDARY_NOTE,
+  XUAN_KONG_PATTERN_SECONDARY_TITLE,
+} from '@core/engines/xuankongPatterns'
 import { PRINT_HINT, REPORT_CSS, TENDENCY_LABEL, escapeHtml, evidenceTag, renderAttribution, tendencySummary } from './shared'
 
 export interface WindowReportMeta {
@@ -34,6 +38,27 @@ function stat(label: string, value: number | string, hint?: string): string {
   return `<div class="stat"><b>${escapeHtml(value)}</b><span>${escapeHtml(label)}${
     hint ? ` · ${escapeHtml(hint)}` : ''
   }</span></div>`
+}
+
+const RULE_HEAD = '<thead><tr><th>规则</th><th>判定</th><th>依据</th><th>证据等级</th></tr></thead>'
+
+/** 排盘条目行：主要区与次级区共用同一渲染，避免两处各写一份。 */
+function ruleRows(rules: PaipanSubRule[]): string {
+  return rules
+    .map(
+      (rule) => `
+            <tr>
+              <td>${escapeHtml(rule.name)}</td>
+              <td class="serif verdict-cell">${escapeHtml(rule.verdict ?? '—')}</td>
+              <td class="muted">${escapeHtml(rule.reasons.join('；') || rule.dataGap || '—')}</td>
+              <td>${evidenceTag(rule.source.evidence)}${
+                rule.verification
+                  ? `<span class="muted"> · ${escapeHtml(VERIFICATION_LABELS[rule.verification])}</span>`
+                  : ''
+              }</td>
+            </tr>`,
+    )
+    .join('')
 }
 
 export function renderWindowReportHtml(result: ZeRiResult, meta: WindowReportMeta): string {
@@ -117,8 +142,10 @@ export function renderWindowReportHtml(result: ZeRiResult, meta: WindowReportMet
   <h2>八、排盘（同一坐向）</h2>
   <p class="note">四派回答的不是同一个问题，并列展示，不做跨派合并。</p>
   ${meta.paipan.schools
-    .map(
-      (school) => `
+    .map((school) => {
+      const primary = school.subRules.filter((rule) => rule.tier !== 'SECONDARY')
+      const secondary = school.subRules.filter((rule) => rule.tier === 'SECONDARY')
+      return `
     <div class="school">
       <div class="school-head">
         <b class="serif">${escapeHtml(school.schoolLabel)}</b>
@@ -127,28 +154,22 @@ export function renderWindowReportHtml(result: ZeRiResult, meta: WindowReportMet
       </div>
       ${school.partialReason ? `<p class="note">${escapeHtml(school.partialReason)}</p>` : ''}
       <table class="grid">
-        <thead><tr><th>规则</th><th>判定</th><th>依据</th><th>证据等级</th></tr></thead>
-        <tbody>
-          ${school.subRules
-            .map(
-              (rule) => `
-            <tr>
-              <td>${escapeHtml(rule.name)}</td>
-              <td class="serif">${escapeHtml(rule.verdict ?? '—')}</td>
-              <td class="muted">${escapeHtml(rule.reasons.join('；') || rule.dataGap || '—')}</td>
-              <td>${evidenceTag(rule.source.evidence)}${
-                rule.verification
-                  ? `<span class="muted"> · ${escapeHtml(VERIFICATION_LABELS[rule.verification])}</span>`
-                  : ''
-              }</td>
-            </tr>`,
-            )
-            .join('')}
-        </tbody>
+        ${RULE_HEAD}
+        <tbody>${ruleRows(primary)}</tbody>
       </table>
+      ${
+        secondary.length
+          ? `<h3>${escapeHtml(XUAN_KONG_PATTERN_SECONDARY_TITLE)}</h3>
+      <p class="note">${escapeHtml(XUAN_KONG_PATTERN_SECONDARY_NOTE)}</p>
+      <table class="grid">
+        ${RULE_HEAD}
+        <tbody>${ruleRows(secondary)}</tbody>
+      </table>`
+          : ''
+      }
       ${school.conflictFlags.map((flag) => `<p class="note warn">${escapeHtml(flag)}</p>`).join('')}
-    </div>`,
-    )
+    </div>`
+    })
     .join('')}
   ${meta.paipan.dataGaps.length ? `<p class="note">数据缺口：${escapeHtml(meta.paipan.dataGaps.join('；'))}</p>` : ''}
   `

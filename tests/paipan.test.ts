@@ -123,6 +123,27 @@ describe('玄空格局判定层接入排盘', () => {
     const direct = detectXuanKongPatterns(chart)
     expect(patternRules().hits.map((rule) => rule.name)).toEqual(direct.hits.map((hit) => hit.name))
   })
+
+  it('呈现分层：单宫伏吟／反吟标为次级区，其余为主要条目', () => {
+    const { hits } = patternRules()
+    const secondary = hits.filter((rule) => rule.tier === 'SECONDARY')
+    const primary = hits.filter((rule) => rule.tier !== 'SECONDARY')
+    expect(secondary.length).toBeGreaterThan(0)
+    expect(secondary.every((rule) => rule.name.startsWith('单宫'))).toBe(true)
+    expect(primary.every((rule) => !rule.name.startsWith('单宫'))).toBe(true)
+  })
+
+  it('城门条目带口径限制句，且清单口径行同步已实现清单', () => {
+    const { hits, xuanKong } = patternRules()
+    const chengMen = hits.filter((rule) => rule.ruleId.startsWith('XK_PATTERN_CHENG_MEN_'))
+    for (const rule of chengMen) {
+      expect(rule.reasons.join()).toContain('须结合实地门路、水口与来去水核实')
+      expect(rule.reasons.join()).toContain('不判定城门是否已开或已用')
+    }
+    const scope = xuanKong.subRules.find((rule) => rule.ruleId === 'XK_PATTERN_SCOPE')!
+    expect(scope.reasons[0]).toContain('城门（正／副，旺星到位）')
+    expect(scope.reasons[1]).toContain('假城门')
+  })
 })
 
 describe('排盘出处纪律', () => {

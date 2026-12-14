@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { buildPaipanReport } from '@core/paipan'
+import type { PaipanSchoolResult } from '@core/paipan'
+import {
+  XUAN_KONG_PATTERN_SECONDARY_NOTE,
+  XUAN_KONG_PATTERN_SECONDARY_TITLE,
+} from '@core/engines/xuankongPatterns'
 import { VERIFICATION_LABELS } from '@core/zeri/types'
 import type { Tendency } from '@core/zeri/types'
 import type { WorkbenchState } from '../workbench'
@@ -46,6 +51,18 @@ const report = computed(() =>
 
 const filledMembers = computed(() => props.state.subjects.filter((p) => p.date).length)
 const filledDeceased = computed(() => props.state.deceased.filter((p) => p.date).length)
+
+const SECONDARY_TITLE = XUAN_KONG_PATTERN_SECONDARY_TITLE
+const SECONDARY_NOTE = XUAN_KONG_PATTERN_SECONDARY_NOTE
+
+/** 呈现分层：次级区条目（单宫伏吟／反吟）不与其余条目同级平铺。 */
+function primaryRules(school: PaipanSchoolResult) {
+  return school.subRules.filter((rule) => rule.tier !== 'SECONDARY')
+}
+
+function secondaryRules(school: PaipanSchoolResult) {
+  return school.subRules.filter((rule) => rule.tier === 'SECONDARY')
+}
 </script>
 
 <template>
@@ -89,7 +106,7 @@ const filledDeceased = computed(() => props.state.deceased.filter((p) => p.date)
         <p v-if="school.partialReason" class="muted small">{{ school.partialReason }}</p>
 
         <ul class="rules">
-          <li v-for="rule in school.subRules" :key="rule.ruleId">
+          <li v-for="rule in primaryRules(school)" :key="rule.ruleId">
             <div class="rule-head">
               <span class="rule-name">{{ rule.name }}</span>
               <span v-if="rule.needsHumanReview" class="chip mini warn">复核</span>
@@ -106,6 +123,25 @@ const filledDeceased = computed(() => props.state.deceased.filter((p) => p.date)
             <p class="src">{{ rule.source.title }}</p>
           </li>
         </ul>
+
+        <!-- 次级区：结构性必中的单宫伏吟／反吟，小字呈现，不与主要格局同级平铺 -->
+        <div v-if="secondaryRules(school).length" class="secondary">
+          <p class="secondary-title">{{ SECONDARY_TITLE }}</p>
+          <p class="muted small">{{ SECONDARY_NOTE }}</p>
+          <ul class="rules secondary-rules">
+            <li v-for="rule in secondaryRules(school)" :key="rule.ruleId">
+              <div class="rule-head">
+                <span class="rule-name">{{ rule.name }}</span>
+                <span class="chip mini muted">{{ rule.verdict ?? '—' }}</span>
+                <span v-if="rule.verification" class="chip mini muted">
+                  {{ VERIFICATION_LABELS[rule.verification] }}
+                </span>
+              </div>
+              <p v-for="(reason, index) in rule.reasons" :key="index" class="reason">{{ reason }}</p>
+              <p class="src">{{ rule.source.title }}</p>
+            </li>
+          </ul>
+        </div>
 
         <p v-for="(flag, index) in school.conflictFlags" :key="index" class="conflict">
           {{ flag }}
@@ -291,6 +327,30 @@ const filledDeceased = computed(() => props.state.deceased.filter((p) => p.date)
 .src {
   margin: 4px 0 0;
   color: var(--muted);
+  font-size: 10px;
+}
+
+.secondary {
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+
+.secondary-title {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.secondary-rules {
+  gap: 6px;
+}
+
+.secondary-rules .rule-name {
+  font-size: 11px;
+}
+
+.secondary-rules .reason {
   font-size: 10px;
 }
 

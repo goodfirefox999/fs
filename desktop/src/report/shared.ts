@@ -91,6 +91,8 @@ export const REPORT_CSS = `  @page {
   thead th { color: #8a7f70; font-weight: 500; border-bottom: 1px solid rgba(43,38,32,.18); }
   tbody tr { border-bottom: 1px dashed rgba(43,38,32,.12); }
   .grid th:first-child, .grid td:first-child { width: 22%; }
+  /* 排盘表的「判定」列（命中宫位/星）：不给最小宽度会被「依据」列挤成三行 */
+  .verdict-cell { min-width: 112px; }
   .kv th { width: 96px; color: #8a7f70; font-weight: 500; }
   .note { margin: 6px 0; color: #8a7f70; font-size: 11px; }
   .note.warn { color: #b08a4f; }

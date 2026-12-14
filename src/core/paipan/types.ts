@@ -52,6 +52,11 @@ export interface PaipanSubRule {
    * 与证据等级是两件事：证据等级说「怎么验证的」，核对状态说「有没有人核对过原文」。
    */
   verification?: VerificationStatus
+  /**
+   * 呈现分层：`SECONDARY` 为次级区条目（如结构性必中的单宫伏吟／反吟），
+   * 界面与导出不得与其余条目同级平铺。缺省按主要条目处理。
+   */
+  tier?: 'PRIMARY' | 'SECONDARY'
 }
 
 export interface PaipanSchoolResult {

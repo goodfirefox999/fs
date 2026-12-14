@@ -197,7 +197,7 @@ describe('报告内嵌格局判定层', () => {
     expect(report.patterns).toEqual(direct)
     expect(report.patterns.hits.length).toBeGreaterThan(0)
     expect(report.patterns.implemented.length).toBeGreaterThan(0)
-    expect(report.patterns.unimplemented).toContain('城门')
+    expect(report.patterns.unimplemented.join()).toContain('假城门')
     // 四局仍是四局：附加层不挤占、不改名
     expect(report.chart.pattern).toBe('SHUANG_XING_DAO_XIANG')
     expect(report.chart.flags).toEqual(['SHUANG_XING_DAO_XIANG'])

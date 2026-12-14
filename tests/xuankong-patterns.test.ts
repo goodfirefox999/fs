@@ -16,6 +16,7 @@ import {
   detectXuanKongPatterns,
   isConsecutiveTriple,
   isParentTriple,
+  partitionPatternHits,
   patternHitOf,
   patternScopeOf,
   XUAN_KONG_PATTERN_IMPLEMENTED,
@@ -333,16 +334,18 @@ describe('结果形状与纪律', () => {
     expect(JSON.stringify(chart)).toBe(before)
   })
 
-  it('已实现与未实现清单：未实现项如实列出，不冒充已穷尽', () => {
+  it('已实现与未实现清单：城门已实现，未实现项如实列出，不冒充已穷尽', () => {
     const result = detect(1, 0)
     expect(result.implemented).toEqual(XUAN_KONG_PATTERN_IMPLEMENTED)
     expect(result.unimplemented).toEqual(XUAN_KONG_PATTERN_UNIMPLEMENTED)
-    expect(result.unimplemented).toContain('城门')
+    expect(result.implemented.join()).toContain('城门')
+    expect(result.unimplemented.join()).toContain('假城门')
+    expect(result.unimplemented.join()).toContain('换运')
     expect(result.unimplemented).toContain('七星打劫')
     expect(result.unimplemented).toContain('照神')
   })
 
-  it('清单口径行：无命中时明示「未命中已实现格局」并列已实现清单', () => {
+  it('清单口径行：无主要命中时明示「未命中已实现格局」并列已实现清单', () => {
     const empty: XuanKongPatternResult = {
       hits: [],
       zhengLing: zhengLingOf(1),
@@ -352,9 +355,34 @@ describe('结果形状与纪律', () => {
     const scope = patternScopeOf(empty)
     expect(scope.verdict).toBe('未命中已实现格局')
     expect(scope.reasons[0]).toContain('父母三般卦')
+    expect(scope.reasons[0]).toContain('城门')
     expect(scope.reasons[0]).toContain('正零神方位')
-    expect(scope.reasons[1]).toContain('城门')
-    expect(patternScopeOf(detect(1, 0)).verdict).toBe(`命中 ${detect(1, 0).hits.length} 项`)
+    expect(scope.reasons[1]).toContain('假城门')
+    // 1 运子山：主要格局有城门 2 项，次级区有单宫项
+    const withHits = detect(1, 0)
+    const { primary, secondary } = partitionPatternHits(withHits)
+    expect(primary.length).toBeGreaterThan(0)
+    expect(secondary.length).toBeGreaterThan(0)
+    expect(patternScopeOf(withHits).verdict).toBe(`命中 ${primary.length} 项`)
+    expect(patternScopeOf(withHits).reasons.join()).toContain('归入次级区，不计入命中')
+  })
+
+  it('呈现分层：单宫伏吟/反吟归次级区，其余格局留在主要区', () => {
+    const { primary, secondary } = partitionPatternHits(detect(1, 0))
+    // 1 运子山午向：山盘单宫反吟（向盘是全盘反吟，不进次级区）
+    expect(secondary.map((hit) => hit.code)).toEqual(['DAN_GONG_FAN_YIN_SHAN'])
+    expect(primary.every((hit) => !hit.code.startsWith('DAN_GONG_'))).toBe(true)
+    expect(primary.length + secondary.length).toBe(detect(1, 0).hits.length)
+  })
+
+  it('只有单宫项时，主要区为空但分支文案仍为「未命中已实现格局」', () => {
+    // 1 运丑山未向：无三般卦/合十/全盘/入囚/城门，只有结构性必中的两条单宫项
+    const result = detect(1, 30)
+    const { primary, secondary } = partitionPatternHits(result)
+    expect(primary).toHaveLength(0)
+    expect(secondary).toHaveLength(2)
+    expect(patternScopeOf(result).verdict).toBe('未命中已实现格局')
+    expect(patternScopeOf(result).reasons.join()).toContain('归入次级区，不计入命中')
   })
 
   it('全盘格局列九宫、单宫格局列命中宫、入囚列中宫', () => {

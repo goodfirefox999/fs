@@ -18,7 +18,11 @@ import { ANNUAL_COVERED_NOTE, annualRowsOf } from '@/core/engines/annualStars'
 import { BAZHAI_TABLE_HINT, buildBaZhaiTable } from '@/core/engines/bazhaiTable'
 import { ANALYSIS_NOTES } from '@/core/engines/analysisNotes'
 import { explainLinesOf } from '@/core/engines/explain'
-import { patternScopeOf } from '@/core/engines/xuankongPatterns'
+import { patternScopeOf, partitionPatternHits } from '@/core/engines/xuankongPatterns'
+import {
+  XUAN_KONG_PATTERN_SECONDARY_NOTE,
+  XUAN_KONG_PATTERN_SECONDARY_TITLE,
+} from '@/core/engines/xuankongPatterns'
 import { luckyHourText } from '@/core/zeri/facts'
 import { EVIDENCE_LABELS, VERIFICATION_LABELS } from '@/core/zeri/types'
 import type { EvidenceLevel, VerificationStatus } from '@/core/zeri/types'
@@ -97,6 +101,12 @@ const patternName = computed(() => report.value?.chart.patternLabel ?? '')
 const patternScope = computed(() =>
   report.value ? patternScopeOf(report.value.patterns) : { verdict: '', reasons: [] },
 )
+/** 呈现分层：单宫伏吟／反吟归次级区，数据层不动 */
+const patternParts = computed(() =>
+  report.value ? partitionPatternHits(report.value.patterns) : { primary: [], secondary: [] },
+)
+const SECONDARY_TITLE = XUAN_KONG_PATTERN_SECONDARY_TITLE
+const SECONDARY_NOTE = XUAN_KONG_PATTERN_SECONDARY_NOTE
 const jianKindLabel = computed(() => {
   const chart = report.value?.chart
   if (!chart) return ''
@@ -657,12 +667,12 @@ function verificationLabel(status: VerificationStatus) {
               <text class="tiny muted">{{ patternScope.verdict }}</text>
             </view>
 
-            <view v-if="!report.patterns.hits.length" class="pattern-empty">
+            <view v-if="!patternParts.primary.length" class="pattern-empty">
               <text class="pattern-empty-text">未命中已实现格局。</text>
             </view>
 
             <view
-              v-for="hit in report.patterns.hits"
+              v-for="hit in patternParts.primary"
               :key="hit.code"
               class="pattern-item"
             >
@@ -671,6 +681,7 @@ function verificationLabel(status: VerificationStatus) {
                 <text class="chip">{{ hit.target }}</text>
               </view>
               <text class="pattern-basis">{{ hit.basis }}</text>
+              <text v-if="hit.caveat" class="pattern-caveat">{{ hit.caveat }}</text>
               <text class="pattern-source">
                 {{ hit.source.title }} · {{ evidenceLabel(hit.evidence) }} · {{ verificationLabel(hit.verification) }}
               </text>
@@ -694,6 +705,27 @@ function verificationLabel(status: VerificationStatus) {
               </text>
             </view>
 
+            <!-- 次级区：单宫伏吟／反吟在结构上必中，不与三般卦、合十等同级平铺 -->
+            <view v-if="patternParts.secondary.length" class="pattern-secondary">
+              <view class="divider" />
+              <text class="pattern-secondary-title">{{ SECONDARY_TITLE }}</text>
+              <text class="hint pattern-secondary-note">{{ SECONDARY_NOTE }}</text>
+              <view
+                v-for="hit in patternParts.secondary"
+                :key="hit.code"
+                class="pattern-item secondary"
+              >
+                <view class="pattern-head">
+                  <text class="pattern-name secondary serif">{{ hit.name }}</text>
+                  <text class="chip">{{ hit.target }}</text>
+                </view>
+                <text class="pattern-basis secondary">{{ hit.basis }}</text>
+                <text class="pattern-source">
+                  {{ hit.source.title }} · {{ evidenceLabel(hit.evidence) }} · {{ verificationLabel(hit.verification) }}
+                </text>
+              </view>
+            </view>
+
             <view class="divider" />
 
             <text
@@ -704,7 +736,7 @@ function verificationLabel(status: VerificationStatus) {
               {{ reason }}
             </text>
             <text class="hint pattern-scope">
-              格局条目只陈述盘面数值关系，不是吉凶结论；单宫伏吟／反吟在非全盘时必有一宫数值相合。
+              格局条目只陈述盘面数值关系，不是吉凶结论。
             </text>
           </view>
 
@@ -2386,6 +2418,41 @@ function verificationLabel(status: VerificationStatus) {
   color: var(--muted);
   font-size: 20rpx;
   line-height: 1.6;
+}
+
+/* 口径限制句：随条目一同展示，不作结论 */
+.pattern-caveat {
+  display: block;
+  margin-top: 8rpx;
+  padding: 10rpx 14rpx;
+  border-left: 4rpx solid var(--gold);
+  background: var(--gold-soft);
+  color: #7D6332;
+  font-size: 22rpx;
+  line-height: 1.65;
+}
+
+/* 次级区：小字 + 独立标题，默认不与主要格局同级平铺 */
+.pattern-secondary-title {
+  display: block;
+  color: var(--ink-2);
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+.pattern-secondary-note {
+  display: block;
+  margin-top: 6rpx;
+}
+
+.pattern-name.secondary {
+  font-size: 24rpx;
+  color: var(--ink-2);
+}
+
+.pattern-basis.secondary {
+  font-size: 22rpx;
+  color: var(--ink-3);
 }
 
 .pattern-empty {
