@@ -12,6 +12,7 @@ import {
   reportModeLabel,
   sittingFacingOf,
   verdictLabel,
+  zeriCategoryOf,
 } from '@/core/engines/report'
 import { buildChain, type ChainStage, type ReportTab } from '@/core/engines/chain'
 import { ANNUAL_COVERED_NOTE, annualRowsOf } from '@/core/engines/annualStars'
@@ -38,8 +39,10 @@ import {
 import { EVIDENCE_LABELS, VERIFICATION_LABELS } from '@/core/zeri/types'
 import type { EvidenceLevel, VerificationStatus } from '@/core/zeri/types'
 import { readingConfidence } from '@/core/utils/reading'
+import { todayYmd } from '@/core/utils/date'
 import { useArchiveStore } from '@/stores/archive'
 import { useAppStore } from '@/stores/app'
+import { useRecentStore } from '@/stores/recent'
 import {
   formatTimestamp,
   modeLabel,
@@ -59,6 +62,8 @@ import {
 
 const archiveStore = useArchiveStore()
 const appStore = useAppStore()
+/** 最近使用（B4）：打开报告即记一条档案摘要，只存 id 与摘要 */
+const recentStore = useRecentStore()
 
 const id = ref('')
 const archive = ref<Archive | null>(null)
@@ -200,6 +205,15 @@ async function refresh() {
   archive.value = found
   id.value = found.id
   archiveStore.setCurrent(found.id)
+  // 最近使用：报告里的择日预览窗口是「锚点起 90 天」（buildReport 的缺省），摘要照此写
+  const { sitting, sittingDeg } = sittingFacingOf(found)
+  recentStore.recordArchive(found.id, found.title, {
+    category: zeriCategoryOf(found),
+    mountShan: sitting.name,
+    sittingDeg,
+    startDate: found.asOfDate ?? todayYmd(),
+    daysCount: 90,
+  })
   // 本地模式：内容随包分发，无需权益校验。
   if (!appStore.content) {
     await appStore.loadContent(found.id)

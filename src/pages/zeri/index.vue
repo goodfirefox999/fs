@@ -20,7 +20,8 @@ import {
   warnedLinesOf,
 } from '@/core/engines/explain'
 import type { SchoolResult } from '@/core/zeri/types'
-import { zeriCategoryOf, zeriQueryForArchive } from '@/core/engines/report'
+import { isRecentStale, type RecentEntry, type RecentQueryInput } from '@/core/recent/model'
+import { sittingFacingOf, zeriCategoryOf, zeriQueryForArchive } from '@/core/engines/report'
 import { branchOfClockMinutes, luckyHourText, parseLongitude } from '@/core/zeri/facts'
 import {
   LATE_ZI_SHORT_LABELS,
@@ -41,6 +42,7 @@ import { addDays, todayYmd } from '@/core/utils/date'
 import { useArchiveStore } from '@/stores/archive'
 import { useAppStore } from '@/stores/app'
 import { usePresetStore } from '@/stores/presets'
+import { useRecentStore } from '@/stores/recent'
 import { modeLabel, sittingFacingText } from '@/utils/display'
 import AppHeader from '@/components/AppHeader.vue'
 
@@ -102,6 +104,26 @@ const currentPresetValues = computed<PresetValues>(() => ({
   onlyHuangDao: onlyHuangDao.value,
   avoidXiuXiong: avoidXiuXiong.value,
 }))
+/** 最近使用（B4）：只存摘要与引用 id，存本机，不进档案与哈希 */
+const recentStore = useRecentStore()
+const recentOpen = ref(false)
+/** 查询输入：用事 + 坐山（取自当前档案）+ 窗口 */
+const queryInput = computed<RecentQueryInput | null>(() => {
+  const item = archive.value
+  if (!item) return null
+  const { sitting, sittingDeg } = sittingFacingOf(item)
+  return {
+    category: category.value,
+    mountShan: sitting.name,
+    sittingDeg,
+    startDate: startDate.value,
+    daysCount: days.value,
+  }
+})
+const recentRows = computed(() => {
+  const ids = archiveOptions.value.map((item) => item.id)
+  return recentStore.entries.map((entry) => ({ ...entry, stale: isRecentStale(entry, ids) }))
+})
 let runTimer: ReturnType<typeof setTimeout> | null = null
 
 const categories: CategoryOption[] = [
@@ -209,7 +231,10 @@ onLoad((query) => {
   if (!archiveId.value) archiveId.value = archiveStore.sorted[0]?.id ?? ''
   if (archive.value) category.value = zeriCategoryOf(archive.value)
   syncKouJing(archive.value)
-  if (archiveId.value) run()
+  // 进页即打开当前档案：记一条最近使用（只存 id 与摘要）；自动扫描不记查询，
+  // 查询条目只在用户显式点「排」时记
+  if (archive.value) recordArchiveOpen(archive.value)
+  if (archiveId.value) execute()
 })
 
 onUnload(() => {
@@ -298,6 +323,8 @@ function execute() {
 
 function run() {
   if (!archive.value || running.value) return
+  // 显式点「排」：记一条最近查询（用事 + 坐山 + 窗口），坐山取自当前档案
+  if (queryInput.value) recentStore.recordQuery(queryInput.value, archive.value.id)
   execute()
 }
 
@@ -321,6 +348,50 @@ function pickArchive(event: { detail: { value: number | string } }) {
   category.value = zeriCategoryOf(item)
   syncKouJing(item)
   scheduleRun(20)
+  recordArchiveOpen(item)
+}
+
+/** 记一次打开档案：只存档案 id 与标题/摘要，不复制档案内容。 */
+function recordArchiveOpen(item: Archive) {
+  const { sitting, sittingDeg } = sittingFacingOf(item)
+  recentStore.recordArchive(item.id, item.title, {
+    category: zeriCategoryOf(item),
+    mountShan: sitting.name,
+    sittingDeg,
+    startDate: startDate.value,
+    daysCount: days.value,
+  })
+}
+
+/** 恢复一条最近使用：档案条目切到该档案；查询条目写回用事与窗口，坐山取自它引用的档案。 */
+function restoreRecent(entry: RecentEntry) {
+  const item = entry.refId ? archiveStore.getById(entry.refId) : undefined
+  if (entry.refId && !item) {
+    recentStore.message =
+      entry.kind === 'archive'
+        ? `档案「${entry.title}」已不存在，条目已失效`
+        : '该查询引用的档案已不存在，条目已失效'
+    return
+  }
+  if (item) {
+    archiveId.value = item.id
+    archiveStore.setCurrent(item.id)
+  }
+  if (entry.kind === 'archive') {
+    if (item) category.value = zeriCategoryOf(item)
+    syncKouJing(item)
+    scheduleRun(20)
+    recentStore.message = `已载入档案「${entry.title}」`
+    return
+  }
+  const query = entry.query
+  if (!query) return
+  category.value = query.category
+  startDate.value = query.startDate
+  days.value = query.daysCount
+  syncKouJing(item)
+  scheduleRun(20)
+  recentStore.message = '已恢复查询：用事与窗口已写回，坐山取自该档案'
 }
 
 /** 口径跟随当前档案：读档时取档案里的口径，缺省即现行默认值。 */
@@ -612,6 +683,40 @@ function createArchive() {
             <text>{{ rangeShort }}</text>
           </view>
         </view>
+      </view>
+
+      <view v-if="recentRows.length || recentStore.errorMessage" class="paper-card recent-card">
+        <view class="recent-head" @click="recentOpen = !recentOpen">
+          <text class="section-title serif">最近使用</text>
+          <text class="recent-count">{{ recentRows.length }} 条</text>
+          <text class="recent-toggle">{{ recentOpen ? '收起' : '展开' }}</text>
+        </view>
+        <text class="recent-hint">只存摘要与引用 id，不复制档案内容；档案被删后标「已失效」。</text>
+        <view v-if="recentOpen" class="recent-list">
+          <view
+            v-for="entry in recentRows"
+            :key="entry.id"
+            class="recent-item"
+            :class="{ 'is-stale': entry.stale }"
+          >
+            <view class="recent-main" @click="restoreRecent(entry)">
+              <view class="recent-line">
+                <text class="recent-kind">{{ entry.kind === 'archive' ? '档案' : '查询' }}</text>
+                <text class="recent-title">{{ entry.title }}</text>
+                <text v-if="entry.stale" class="recent-tag">已失效</text>
+              </view>
+              <text class="recent-summary">{{ entry.summary }}</text>
+            </view>
+            <text class="recent-del" @click="recentStore.remove(entry.id)">删</text>
+          </view>
+          <view class="recent-foot">
+            <text class="recent-clear" @click="recentStore.clear()">清空</text>
+            <text v-if="recentStore.message" class="recent-hint">{{ recentStore.message }}</text>
+          </view>
+        </view>
+        <text v-if="recentStore.errorMessage" class="advanced-error">
+          {{ recentStore.errorMessage }}
+        </text>
       </view>
 
       <view v-if="!archiveOptions.length" class="paper-card empty-card">
@@ -2174,6 +2279,114 @@ function createArchive() {
 .preset-save .mini-input {
   flex: 1;
   min-width: 0;
+}
+
+.recent-card {
+  padding: 22rpx 24rpx;
+}
+
+.recent-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12rpx;
+}
+
+.recent-count {
+  color: var(--muted);
+  font-size: 22rpx;
+}
+
+.recent-toggle {
+  margin-left: auto;
+  color: var(--jade);
+  font-size: 22rpx;
+}
+
+.recent-hint {
+  display: block;
+  margin-top: 6rpx;
+  color: var(--muted);
+  font-size: 21rpx;
+  line-height: 1.5;
+}
+
+.recent-list {
+  margin-top: 12rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.recent-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12rpx;
+}
+
+.recent-item.is-stale .recent-main {
+  opacity: 0.6;
+}
+
+.recent-main {
+  flex: 1;
+  min-width: 0;
+  padding: 12rpx 14rpx;
+  border: 1rpx solid var(--line);
+  border-radius: 12rpx;
+  background: var(--surface);
+}
+
+.recent-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+
+.recent-kind {
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: var(--jade-soft);
+  color: var(--jade);
+  font-size: 20rpx;
+}
+
+.recent-title {
+  color: var(--ink);
+  font-size: 26rpx;
+}
+
+.recent-tag {
+  padding: 2rpx 12rpx;
+  border: 1rpx solid var(--line);
+  border-radius: 999rpx;
+  color: var(--accent-deep);
+  font-size: 20rpx;
+}
+
+.recent-summary {
+  display: block;
+  margin-top: 4rpx;
+  color: var(--muted);
+  font-size: 22rpx;
+  line-height: 1.5;
+}
+
+.recent-del {
+  padding: 8rpx 6rpx;
+  color: var(--accent-deep);
+  font-size: 22rpx;
+}
+
+.recent-foot {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.recent-clear {
+  color: var(--jade);
+  font-size: 22rpx;
 }
 
 .mini-select {

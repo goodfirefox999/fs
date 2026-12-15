@@ -23,7 +23,8 @@ import type { WorkbenchState } from '../workbench'
 import { usePresetStore } from '../presets/store'
 
 const props = defineProps<{ state: WorkbenchState }>()
-const emit = defineEmits<{ scan: [] }>()
+/** scan：输入变了重扫；run：用户显式点「立即重扫」（B4 据此记一条最近查询） */
+const emit = defineEmits<{ scan: []; run: [] }>()
 
 /** 流派预设（B3）：只批量设置既有开关；预设名不进口径行、不进档案与哈希 */
 const presets = usePresetStore()
@@ -443,7 +444,7 @@ function commitLongitude() {
         受死按《协纪辨方书》卷六「并仍旧历从删」恒作提示，任何开关都不会把它升级为排除，重丧同理另有独立开关。
         其余开关只改变显示口径，原始判定一律保留在排除统计中。
       </p>
-      <button class="btn primary scan" @click="emit('scan')">立即重扫</button>
+      <button class="btn primary scan" @click="emit('run')">立即重扫</button>
     </section>
   </aside>
 </template>

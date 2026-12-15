@@ -46,6 +46,11 @@ interface DesktopBridge {
    */
   loadPresets?: () => Promise<{ presets: unknown[]; warning?: string; readOnly?: boolean }>
   savePresets?: (presets: unknown[]) => Promise<{ ok: boolean; file?: string }>
+  /**
+   * 最近使用清单（B4）：只存摘要与引用 id（userData/recent.json，上限 10 条），不复制档案内容。
+   */
+  loadRecent?: () => Promise<{ entries: unknown[]; warning?: string; readOnly?: boolean }>
+  saveRecent?: (entries: unknown[]) => Promise<{ ok: boolean; file?: string }>
 }
 
 declare global {

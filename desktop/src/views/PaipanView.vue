@@ -27,6 +27,7 @@ const props = defineProps<{ state: WorkbenchState; layers: PalaceLayerId[] }>()
 const emit = defineEmits<{
   (event: 'toggle-layer', id: PalaceLayerId): void
   (event: 'scan'): void
+  (event: 'run'): void
 }>()
 
 /** 元运与年星按用事年份取；默认跟随工作台起始日，可单独改。 */
@@ -176,7 +177,7 @@ function secondaryRules(school: PaipanSchoolResult) {
           </label>
         </section>
         <div class="panel-wrap scroll">
-          <ControlPanel :state="state" @scan="emit('scan')" />
+          <ControlPanel :state="state" @scan="emit('scan')" @run="emit('run')" />
         </div>
       </div>
 

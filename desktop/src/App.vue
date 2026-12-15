@@ -15,6 +15,8 @@ import CompassView from './views/CompassView.vue'
 import LuanTouView from './views/LuanTouView.vue'
 import { useArchiveStore } from './archive/store'
 import { useLuanTouStore } from './luantou/store'
+import { useRecentStore } from './recent/store'
+import type { RecentEntry, RecentQueryInput } from '@core/recent/model'
 import { snapshotOf } from './archive/snapshot'
 import { renderReportHtml } from './report/html'
 import { renderWindowReportHtml } from './report/window'
@@ -44,6 +46,36 @@ const module = ref<'zeri' | 'paipan' | 'compass' | 'luantou' | 'archive'>('zeri'
 const archive = reactive(useArchiveStore())
 /** 峦头标注层：按档案 id 独立存储，不进档案的 inputHash */
 const luantou = reactive(useLuanTouStore())
+/** 最近使用（B4）：只存摘要与引用 id，存本机 userData/recent.json，不进档案与哈希 */
+const recent = reactive(useRecentStore())
+const recentOpen = ref(false)
+const recentWrap = ref<HTMLElement | null>(null)
+
+/** 一条最近使用对应的查询输入（用事 + 坐山 + 窗口），两端同一拼装口径。 */
+function queryInputOf(source: WorkbenchState): RecentQueryInput {
+  return {
+    category: source.category,
+    mountShan: source.mountShan,
+    sittingDeg: source.sittingDeg,
+    startDate: source.startDate,
+    daysCount: source.daysCount,
+  }
+}
+
+/** 失效判定只在档案列表可信时生效：列表残缺时把条目标失效是谎报。 */
+const recentRows = computed(() =>
+  recent.entries.map((entry) => ({
+    ...entry,
+    stale: archiveListTrusted.value && recent.isStale(entry, archive.archives.map((item) => item.id)),
+  })),
+)
+
+function closeRecentOnOutside(event: MouseEvent) {
+  if (!recentOpen.value) return
+  const wrap = recentWrap.value
+  if (wrap && event.target instanceof Node && wrap.contains(event.target)) return
+  recentOpen.value = false
+}
 
 /** 自动保存：输入变更后 2s 防抖落盘；载入档案时不触发（避免把刚载入的基准当改动）。 */
 let autosaveTimer: ReturnType<typeof setTimeout> | null = null
@@ -61,6 +93,7 @@ watch(
   { deep: true },
 )
 onUnmounted(() => {
+  document.removeEventListener('click', closeRecentOnOutside)
   if (autosaveTimer) {
     clearTimeout(autosaveTimer)
     void archive.autosave(state)   // 退出前把最后一次改动落盘
@@ -83,7 +116,9 @@ const archiveListTrusted = computed(
 )
 
 onMounted(async () => {
+  document.addEventListener('click', closeRecentOnOutside)
   await archive.load()
+  await recent.load()
   // 孤儿清理：归属档案已不存在的标注层一并删掉
   await luantou.prune(
     archive.archives.map((item) => item.id),
@@ -109,6 +144,46 @@ function applyState(next: WorkbenchState) {
   requestScan()
   // state 的 watch 是异步调度，下一个 tick 后解除抑制
   void Promise.resolve().then(() => { suppressAutosave = false })
+  // 最近使用：记的是档案 id 与摘要，不复制档案内容
+  const current = archive.current()
+  if (archive.currentId && current) {
+    void recent.recordArchive(archive.currentId, current.title, queryInputOf(state))
+  }
+}
+
+/** 显式重扫（「立即重扫」）：记一条最近查询，再重扫。 */
+function recordQueryAndScan() {
+  void recent.recordQuery(queryInputOf(state))
+  requestScan()
+}
+
+/** 恢复一条最近使用：档案条目载入档案，查询条目只写回用事、坐山与窗口。 */
+function restoreRecent(entry: RecentEntry) {
+  if (entry.kind === 'archive' || entry.refId) {
+    const next = archive.open(entry.refId)
+    if (!next) {
+      recent.message =
+        entry.kind === 'archive'
+          ? `档案「${entry.title}」已不存在，条目已失效`
+          : '该查询引用的档案已不存在，条目已失效'
+      return
+    }
+    applyState(next)
+    if (entry.kind === 'archive') {
+      recent.message = `已载入档案「${entry.title}」`
+      return
+    }
+  }
+  const query = entry.query
+  if (!query) return
+  state.category = query.category
+  state.mountShan = query.mountShan
+  state.sittingDeg = query.sittingDeg
+  state.startDate = query.startDate
+  state.daysCount = query.daysCount
+  module.value = 'zeri'
+  requestScan()
+  recent.message = '已恢复查询：用事、坐山与窗口已写回，其余输入保持当前'
 }
 
 function evalOf(date: string): DayEvaluation {
@@ -457,6 +532,37 @@ scan()
           档案
         </button>
       </nav>
+      <div ref="recentWrap" class="recent-wrap">
+        <button class="mod" :class="{ on: recentOpen }" @click="recentOpen = !recentOpen">
+          最近<text v-if="recentRows.length" class="recent-count">{{ recentRows.length }}</text>
+        </button>
+        <div v-if="recentOpen" class="recent-panel">
+          <div class="recent-head">
+            <span class="serif">最近使用</span>
+            <span class="recent-actions">
+              <button class="linkbtn" @click="recent.clear()">清空</button>
+              <button class="linkbtn" @click="recentOpen = false">收起</button>
+            </span>
+          </div>
+          <p class="muted small">
+            只存摘要与引用 id，不复制档案内容；档案被删后标「已失效」。
+          </p>
+          <p v-if="!recentRows.length" class="muted small">还没有记录</p>
+          <ul class="recent-list">
+            <li v-for="entry in recentRows" :key="entry.id" :class="{ stale: entry.stale }">
+              <button class="recent-row" @click="restoreRecent(entry)">
+                <span class="recent-kind">{{ entry.kind === 'archive' ? '档案' : '查询' }}</span>
+                <span class="recent-title">{{ entry.title }}</span>
+                <span v-if="entry.stale" class="chip bad mini">已失效</span>
+                <span class="recent-summary">{{ entry.summary }}</span>
+              </button>
+              <button class="linkbtn del" @click="recent.remove(entry.id)">删</button>
+            </li>
+          </ul>
+          <p v-if="recent.message" class="muted small">{{ recent.message }}</p>
+          <p v-if="recent.errorMessage" class="tip error">{{ recent.errorMessage }}</p>
+        </div>
+      </div>
       <div v-if="result && module === 'zeri'" class="stats">
         <span>扫描 <b>{{ result.scanned }}</b> 天</span>
         <span>大煞排除 <b>{{ result.rejected }}</b> 天</span>
@@ -490,7 +596,7 @@ scan()
 
     <main class="body">
       <template v-if="module === 'zeri'">
-      <ControlPanel :state="state" @scan="requestScan" />
+      <ControlPanel :state="state" @scan="requestScan" @run="recordQueryAndScan" />
       <section class="center scroll">
         <section
           v-if="diff && diff.kind !== 'none'"
@@ -627,6 +733,7 @@ scan()
         :layers="layers"
         @toggle-layer="toggleLayerById"
         @scan="requestScan"
+        @run="recordQueryAndScan"
       />
       <CompassView v-else-if="module === 'compass'" :state="state" @scan="requestScan" />
       <LuanTouView
@@ -703,6 +810,109 @@ scan()
 .mod:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* 最近使用（B4）：顶栏入口 + 下拉面板；只存摘要与引用 id */
+.recent-wrap {
+  position: relative;
+}
+
+.recent-count {
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--gold-soft);
+  color: var(--gold);
+  font-size: 10px;
+}
+
+.recent-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 20;
+  width: 360px;
+  max-height: 420px;
+  overflow-y: auto;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(43, 38, 32, 0.12);
+}
+
+.recent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.recent-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.recent-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.recent-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.recent-row {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fffdf8;
+  text-align: left;
+}
+
+.recent-list li.stale .recent-row {
+  opacity: 0.6;
+}
+
+.recent-kind {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--jade-soft);
+  color: var(--jade);
+  font-size: 10px;
+}
+
+.recent-title {
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.recent-summary {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.chip.mini {
+  padding: 0 5px;
+  font-size: 10px;
+}
+
+.tip.error {
+  color: var(--clay);
 }
 
 .stats {

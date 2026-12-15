@@ -73,6 +73,9 @@ describe('主进程 IPC 输入面', () => {
       // B3 流派预设：只存本机 userData/presets.json
       'presets:load',
       'presets:save',
+      // B4 最近使用：只存摘要与引用 id，userData/recent.json
+      'recent:load',
+      'recent:save',
       'report:export',
     ])
 
@@ -134,6 +137,18 @@ describe('主进程 IPC 输入面', () => {
     const presetLoadAt = mainSource.indexOf("ipcMain.handle('presets:load'")
     const presetLoadBlock = mainSource.slice(presetLoadAt, presetLoadAt + 800)
     expect(presetLoadBlock).not.toContain('writeFileSync')
+
+    // 最近使用（B4）：入参只有条目数组；路径只来自 userData/recent.json，读 handler 不写盘
+    expect(mainSource).toContain("path.join(app.getPath('userData'), 'recent.json')")
+    const recentSaveAt = mainSource.indexOf("ipcMain.handle('recent:save'")
+    expect(recentSaveAt, 'recent:save handler 必须存在').toBeGreaterThan(-1)
+    const recentSaveBlock = mainSource.slice(recentSaveAt, recentSaveAt + 900)
+    expect(recentSaveBlock).toContain('PRESET_MAX_BYTES')
+    expect(recentSaveBlock).toContain('fs.writeFileSync(tmp, text')
+    expect(recentSaveBlock).toContain('fs.renameSync(tmp, file)')
+    const recentLoadAt = mainSource.indexOf("ipcMain.handle('recent:load'")
+    const recentLoadBlock = mainSource.slice(recentLoadAt, recentLoadAt + 800)
+    expect(recentLoadBlock).not.toContain('writeFileSync')
   })
 
   it('窗口保持沙箱化：无 nodeIntegration、contextIsolation 开启、禁止外链与新窗口', () => {

@@ -5,6 +5,8 @@ export const STORAGE_KEYS = {
   settings: 'jl_settings_v1',
   /** 流派预设（B3）：只存本机，不进档案与 inputHash */
   presets: 'jl_presets_v1',
+  /** 最近使用（B4）：只存摘要与引用 id，不复制档案内容 */
+  recent: 'jl_recent_v1',
   /** 本地模式下的意见反馈（不上传云端） */
   feedback: 'jl_feedback_v1',
 } as const

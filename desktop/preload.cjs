@@ -13,4 +13,6 @@ contextBridge.exposeInMainWorld('desktop', {
   listLuanTouIds: () => ipcRenderer.invoke('luantou:list'),
   loadPresets: () => ipcRenderer.invoke('presets:load'),
   savePresets: (presets) => ipcRenderer.invoke('presets:save', presets),
+  loadRecent: () => ipcRenderer.invoke('recent:load'),
+  saveRecent: (entries) => ipcRenderer.invoke('recent:save', entries),
 })

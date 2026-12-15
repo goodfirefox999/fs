@@ -38,6 +38,15 @@ function presetFile() {
 }
 
 /**
+ * 最近使用清单的落盘位置：userData/recent.json。
+ *
+ * 只存摘要与引用 id（上限 10 条），不复制档案内容，不进档案与 inputHash。
+ */
+function recentFile() {
+  return path.join(app.getPath('userData'), 'recent.json')
+}
+
+/**
  * 峦头标注层的落盘位置：userData/luantou/<档案 id>.json。
  *
  * 独立于档案文件：标注改动频繁且带底图，不该每次都改写档案与它的体积上限。
@@ -316,6 +325,48 @@ function registerIpc() {
         // 备份是尽力而为，失败不阻断正常保存
       }
     }
+    const tmp = `${file}.tmp`
+    fs.writeFileSync(tmp, text, 'utf8')
+    fs.renameSync(tmp, file)
+    return { ok: true, file }
+  })
+
+  /**
+   * 最近使用清单（B4）：文件不存在返回空清单；解析失败时不覆盖原文件，返回 readOnly。
+   */
+  ipcMain.handle('recent:load', () => {
+    const file = recentFile()
+    let text
+    try {
+      text = fs.readFileSync(file, 'utf8')
+    } catch (error) {
+      if (error && error.code === 'ENOENT') return { entries: [] }
+      throw new Error(`读取最近使用失败：${error && error.message ? error.message : String(error)}`)
+    }
+    try {
+      const parsed = JSON.parse(text)
+      if (!Array.isArray(parsed)) throw new Error('最近使用文件不是数组')
+      return { entries: parsed }
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error)
+      return {
+        entries: [],
+        readOnly: true,
+        warning: `最近使用清单无法解析（${detail}），本次会话不写入；原文件保留。`,
+      }
+    }
+  })
+
+  ipcMain.handle('recent:save', (_event, entries) => {
+    if (!Array.isArray(entries) || !entries.every((item) => item && typeof item === 'object')) {
+      throw new Error('最近使用数据格式不正确')
+    }
+    const text = JSON.stringify(entries, null, 2)
+    if (Buffer.byteLength(text, 'utf8') > PRESET_MAX_BYTES) {
+      throw new Error('最近使用清单体积超出上限')
+    }
+    const file = recentFile()
+    fs.mkdirSync(path.dirname(file), { recursive: true })
     const tmp = `${file}.tmp`
     fs.writeFileSync(tmp, text, 'utf8')
     fs.renameSync(tmp, file)
