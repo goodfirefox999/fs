@@ -40,6 +40,12 @@ interface DesktopBridge {
   removeLuanTou?: (archiveId: string) => Promise<{ ok: boolean }>
   /** 孤儿清理用：本机已有的标注层 id */
   listLuanTouIds?: () => Promise<string[]>
+  /**
+   * 流派预设：只存本机（userData/presets.json），不进档案与 inputHash。
+   * 文件解析失败时主进程返回 readOnly，渲染进程本次会话不写入。
+   */
+  loadPresets?: () => Promise<{ presets: unknown[]; warning?: string; readOnly?: boolean }>
+  savePresets?: (presets: unknown[]) => Promise<{ ok: boolean; file?: string }>
 }
 
 declare global {

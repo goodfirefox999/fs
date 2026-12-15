@@ -30,9 +30,17 @@ import {
   kouJingLine,
   parseHourClock,
 } from '@/core/zeri/koujing'
+import {
+  PRESET_NAME_MAX,
+  presetSummary,
+  samePresetValues,
+  type KouJingPreset,
+  type PresetValues,
+} from '@/core/zeri/presets'
 import { addDays, todayYmd } from '@/core/utils/date'
 import { useArchiveStore } from '@/stores/archive'
 import { useAppStore } from '@/stores/app'
+import { usePresetStore } from '@/stores/presets'
 import { modeLabel, sittingFacingText } from '@/utils/display'
 import AppHeader from '@/components/AppHeader.vue'
 
@@ -78,6 +86,22 @@ const jinShenMode = ref<'reject' | 'warn'>('reject')
 const folkMode = ref<'reject' | 'warn'>('reject')
 const onlyHuangDao = ref(false)
 const avoidXiuXiong = ref(false)
+/** 流派预设（B3）：只批量设置既有开关；预设名不进口径行、不进档案与哈希 */
+const presetStore = usePresetStore()
+const presetName = ref('')
+const presetMessage = ref('')
+const allPresets = computed(() => presetStore.all)
+/** 当前八个开关的实际取值：预设的保存来源与「与当前一致」的比对基准 */
+const currentPresetValues = computed<PresetValues>(() => ({
+  lateZiMode: lateZiMode.value,
+  trueSolarMode: trueSolarMode.value,
+  sanShaMode: sanShaMode.value,
+  jinShenMode: jinShenMode.value,
+  folkMode: folkMode.value,
+  chongSangMode: chongSangMode.value,
+  onlyHuangDao: onlyHuangDao.value,
+  avoidXiuXiong: avoidXiuXiong.value,
+}))
 let runTimer: ReturnType<typeof setTimeout> | null = null
 
 const categories: CategoryOption[] = [
@@ -398,6 +422,37 @@ function setFlag(key: 'onlyHuangDao' | 'avoidXiuXiong' | 'includeConstruction') 
   scheduleRun()
 }
 
+/**
+ * 套用预设：只写这八个既有开关，其余输入（坐向、人员、经度、钟表时刻）不动。
+ * 晚子时与真太阳时属档案口径，改了要写回档案；写不进去时 persistKouJing 会回滚并提示。
+ */
+function applyPreset(preset: KouJingPreset) {
+  const values = preset.values
+  const kouJingChanged =
+    lateZiMode.value !== values.lateZiMode || trueSolarMode.value !== values.trueSolarMode
+  lateZiMode.value = values.lateZiMode
+  trueSolarMode.value = values.trueSolarMode
+  sanShaMode.value = values.sanShaMode
+  jinShenMode.value = values.jinShenMode
+  folkMode.value = values.folkMode
+  chongSangMode.value = values.chongSangMode
+  onlyHuangDao.value = values.onlyHuangDao
+  avoidXiuXiong.value = values.avoidXiuXiong
+  if (kouJingChanged) persistKouJing()
+  presetMessage.value = `已套用「${preset.name}」：各开关已按其取值设置`
+  scheduleRun()
+}
+
+function savePreset() {
+  const result = presetStore.add(presetName.value, currentPresetValues.value)
+  presetMessage.value = result.message
+  if (result.ok) presetName.value = ''
+}
+
+function removePreset(id: string) {
+  presetMessage.value = presetStore.remove(id).message
+}
+
 function toggleDetail(date: string) {
   expanded.value = { ...expanded.value, [date]: !expanded.value[date] }
 }
@@ -699,6 +754,44 @@ function createArchive() {
           </view>
 
           <view v-if="advancedOpen" class="advanced-panel">
+            <view class="advanced-row is-stacked">
+              <view class="advanced-copy">
+                <text class="advanced-title">流派预设</text>
+                <text class="advanced-hint">只批量设置既有开关；预设名不是口径</text>
+              </view>
+              <view class="preset-list">
+                <view v-for="preset in allPresets" :key="preset.id" class="preset-item">
+                  <view class="preset-head">
+                    <text class="preset-name serif">{{ preset.name }}</text>
+                    <text v-if="preset.builtIn" class="preset-tag">内置</text>
+                    <text
+                      v-if="samePresetValues(preset.values, currentPresetValues)"
+                      class="preset-tag is-on"
+                    >与当前开关一致</text>
+                    <view class="preset-actions">
+                      <text class="preset-btn" @click="applyPreset(preset)">套用</text>
+                      <text v-if="!preset.builtIn" class="preset-btn is-del" @click="removePreset(preset.id)">删</text>
+                    </view>
+                  </view>
+                  <text class="preset-summary">{{ presetSummary(preset.values) }}</text>
+                  <text v-if="preset.note" class="preset-note">{{ preset.note }}</text>
+                </view>
+              </view>
+              <view class="preset-save">
+                <input
+                  v-model="presetName"
+                  class="mini-input"
+                  :maxlength="PRESET_NAME_MAX"
+                  placeholder="预设名（1–20 字）"
+                />
+                <text class="preset-btn" @click="savePreset">存为预设</text>
+              </view>
+              <text v-if="presetMessage" class="advanced-hint">{{ presetMessage }}</text>
+              <text v-if="presetStore.errorMessage" class="advanced-error">
+                {{ presetStore.errorMessage }}
+              </text>
+            </view>
+
             <view class="advanced-row">
               <view class="advanced-copy">
                 <text class="advanced-title">指定时辰</text>
@@ -1992,6 +2085,95 @@ function createArchive() {
   color: var(--accent-deep);
   font-size: 22rpx;
   line-height: 1.5;
+}
+
+.preset-list {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+
+.preset-item {
+  padding-bottom: 14rpx;
+  border-bottom: 1rpx dashed var(--line);
+}
+
+.preset-item:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.preset-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+
+.preset-name {
+  color: var(--ink);
+  font-size: 27rpx;
+}
+
+.preset-tag {
+  padding: 2rpx 12rpx;
+  border: 1rpx solid var(--line);
+  border-radius: 999rpx;
+  color: var(--muted);
+  font-size: 20rpx;
+}
+
+.preset-tag.is-on {
+  border-color: var(--jade);
+  background: var(--jade-soft);
+  color: var(--jade);
+}
+
+.preset-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 12rpx;
+}
+
+.preset-btn {
+  padding: 6rpx 18rpx;
+  border: 1rpx solid var(--line-gold);
+  border-radius: 999rpx;
+  color: var(--ink-2);
+  font-size: 22rpx;
+}
+
+.preset-btn.is-del {
+  color: var(--accent-deep);
+}
+
+.preset-summary {
+  display: block;
+  margin-top: 6rpx;
+  color: var(--ink-2);
+  font-size: 22rpx;
+  line-height: 1.5;
+}
+
+.preset-note {
+  display: block;
+  margin-top: 4rpx;
+  color: var(--muted);
+  font-size: 20rpx;
+  line-height: 1.55;
+}
+
+.preset-save {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.preset-save .mini-input {
+  flex: 1;
+  min-width: 0;
 }
 
 .mini-select {

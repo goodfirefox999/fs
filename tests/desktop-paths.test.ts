@@ -70,6 +70,9 @@ describe('主进程 IPC 输入面', () => {
       'luantou:load',
       'luantou:remove',
       'luantou:save',
+      // B3 流派预设：只存本机 userData/presets.json
+      'presets:load',
+      'presets:save',
       'report:export',
     ])
 
@@ -119,6 +122,18 @@ describe('主进程 IPC 输入面', () => {
     // 读不出来就抛错，由渲染进程转只读，绝不覆盖原文件
     expect(loadBlock).toContain('throw new Error')
     expect(loadBlock).not.toContain('writeFileSync')
+
+    // 流派预设（B3）：入参只有预设数组；路径只来自 userData/presets.json，读 handler 不写盘
+    expect(mainSource).toContain("path.join(app.getPath('userData'), 'presets.json')")
+    const presetSaveAt = mainSource.indexOf("ipcMain.handle('presets:save'")
+    expect(presetSaveAt, 'presets:save handler 必须存在').toBeGreaterThan(-1)
+    const presetSaveBlock = mainSource.slice(presetSaveAt, presetSaveAt + 900)
+    expect(presetSaveBlock).toContain('PRESET_MAX_BYTES')
+    expect(presetSaveBlock).toContain('fs.writeFileSync(tmp, text')
+    expect(presetSaveBlock).toContain('fs.renameSync(tmp, file)')
+    const presetLoadAt = mainSource.indexOf("ipcMain.handle('presets:load'")
+    const presetLoadBlock = mainSource.slice(presetLoadAt, presetLoadAt + 800)
+    expect(presetLoadBlock).not.toContain('writeFileSync')
   })
 
   it('窗口保持沙箱化：无 nodeIntegration、contextIsolation 开启、禁止外链与新窗口', () => {

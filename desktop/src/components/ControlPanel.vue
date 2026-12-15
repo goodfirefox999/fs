@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { SHAN_24_LIST, branchOfMountain, getMountain, resolveMountain } from '@core/constants/shan24'
 import { ZHI } from '@core/constants/nayin60'
 import { branchOfClockMinutes, parseLongitude } from '@core/zeri/facts'
@@ -11,11 +11,58 @@ import {
   kouJingLine,
   parseHourClock,
 } from '@core/zeri/koujing'
+import {
+  PRESET_NAME_MAX,
+  presetSummary,
+  samePresetValues,
+  type KouJingPreset,
+  type PresetValues,
+} from '@core/zeri/presets'
 import type { ZeRiCategory } from '@core/types'
 import type { WorkbenchState } from '../workbench'
+import { usePresetStore } from '../presets/store'
 
 const props = defineProps<{ state: WorkbenchState }>()
 const emit = defineEmits<{ scan: [] }>()
+
+/** 流派预设（B3）：只批量设置既有开关；预设名不进口径行、不进档案与哈希 */
+const presets = usePresetStore()
+const presetName = ref('')
+onMounted(() => {
+  void presets.load()
+})
+
+/** 当前八个开关的实际取值：预设的保存来源与「与当前一致」的比对基准。 */
+function currentValues(): PresetValues {
+  return {
+    lateZiMode: props.state.lateZiMode,
+    trueSolarMode: props.state.trueSolarMode,
+    sanShaMode: props.state.sanShaMode,
+    jinShenMode: props.state.jinShenMode,
+    folkMode: props.state.folkMode,
+    chongSangMode: props.state.chongSangMode,
+    onlyHuangDao: props.state.onlyHuangDao,
+    avoidXiuXiong: props.state.avoidXiuXiong,
+  }
+}
+
+const allPresets = computed(() => [...presets.builtIn, ...presets.custom.value])
+const currentPresetValues = computed(() => currentValues())
+
+/** 套用：只写这八个既有开关，其余输入（坐向、人员、经度、钟表时刻）不动。 */
+function applyPreset(preset: KouJingPreset) {
+  Object.assign(props.state, preset.values)
+  emit('scan')
+}
+
+async function savePreset() {
+  const ok = await presets.add(presetName.value, currentValues())
+  if (ok) presetName.value = ''
+}
+
+async function removePreset(id: string) {
+  await presets.remove(id)
+}
 
 const CATEGORIES: Array<{ value: ZeRiCategory; label: string; hint: string }> = [
   { value: 'YANG_RUZHAI', label: '入宅安床', hint: '搬移、安床、入宅' },
@@ -139,6 +186,40 @@ function commitLongitude() {
 
 <template>
   <aside class="panel scroll">
+    <section class="card preset-card">
+      <div class="card-title"><span>流派预设</span></div>
+      <p class="tip preset-hint">只批量设置既有开关；预设名不是口径，不进档案与哈希</p>
+      <ul class="preset-list">
+        <li v-for="preset in allPresets" :key="preset.id" class="preset">
+          <div class="preset-head">
+            <b class="serif">{{ preset.name }}</b>
+            <span v-if="preset.builtIn" class="chip mini">内置</span>
+            <span
+              v-if="samePresetValues(preset.values, currentPresetValues)"
+              class="chip mini ok"
+            >与当前开关一致</span>
+            <span class="preset-actions">
+              <button class="linkbtn" @click="applyPreset(preset)">套用</button>
+              <button v-if="!preset.builtIn" class="linkbtn del" @click="removePreset(preset.id)">删</button>
+            </span>
+          </div>
+          <p class="preset-summary">{{ presetSummary(preset.values) }}</p>
+          <p v-if="preset.note" class="preset-note">{{ preset.note }}</p>
+        </li>
+      </ul>
+      <div class="preset-save">
+        <input
+          v-model="presetName"
+          class="input"
+          :maxlength="PRESET_NAME_MAX"
+          placeholder="预设名（1–20 字）"
+        />
+        <button class="btn" @click="savePreset">存为预设</button>
+      </div>
+      <p v-if="presets.message.value" class="tip">{{ presets.message.value }}</p>
+      <p v-if="presets.errorMessage.value" class="tip error">{{ presets.errorMessage.value }}</p>
+    </section>
+
     <section class="card">
       <div class="card-title"><span>用事</span></div>
       <div class="cat-grid">
@@ -382,6 +463,83 @@ function commitLongitude() {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
+}
+
+/* 只补预设卡用到的小号与一致态；.chip 主体沿用全局样式 */
+.preset-hint {
+  margin: -4px 0 10px;
+}
+
+.chip.mini {
+  padding: 0 5px;
+  font-size: 10px;
+}
+
+.chip.ok {
+  border-color: var(--jade);
+  background: var(--jade-soft);
+  color: var(--jade);
+}
+
+.preset-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.preset {
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--line);
+}
+
+.preset:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.preset-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.preset-head b {
+  font-size: 13px;
+}
+
+.preset-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+}
+
+.preset-summary {
+  margin: 4px 0 0;
+  color: var(--ink-2);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.preset-note {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.preset-save {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.preset-save .input {
+  flex: 1;
+  min-width: 0;
 }
 
 .cat {

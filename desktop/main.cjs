@@ -19,11 +19,22 @@ const ARCHIVE_MAX_BYTES = 8 * 1024 * 1024
 /** 标注层含底图 data URL，单份上限放宽到 24 MB（底图导入时已在本机降采样）。 */
 const LUANTOU_MAX_BYTES = 24 * 1024 * 1024
 const LUANTOU_ID = /^[A-Za-z0-9_-]{1,80}$/
+/** 流派预设：纯开关取值，体积上限给到 256 KB 足够，且能挡住异常写入。 */
+const PRESET_MAX_BYTES = 256 * 1024
 
 const DEFAULT_BOUNDS = { width: 1480, height: 940 }
 
 function storeFile() {
   return path.join(app.getPath('userData'), 'archives.json')
+}
+
+/**
+ * 流派预设的落盘位置：userData/presets.json。
+ *
+ * 独立于档案文件：预设只存本机、不进档案、不进 inputHash，也不随档案导入导出。
+ */
+function presetFile() {
+  return path.join(app.getPath('userData'), 'presets.json')
 }
 
 /**
@@ -259,6 +270,56 @@ function registerIpc() {
     fs.writeFileSync(tmp, payload.html, 'utf8')
     fs.renameSync(tmp, target.filePath)
     return { ok: true, file: target.filePath }
+  })
+
+  /**
+   * 流派预设读取：文件不存在返回空列表；解析失败时**不覆盖原文件**，
+   * 返回 readOnly 让渲染进程本次会话不写入预设（预设丢了可以重建，但不能把坏文件再写坏一次）。
+   */
+  ipcMain.handle('presets:load', () => {
+    const file = presetFile()
+    let text
+    try {
+      text = fs.readFileSync(file, 'utf8')
+    } catch (error) {
+      if (error && error.code === 'ENOENT') return { presets: [] }
+      throw new Error(`读取预设失败：${error && error.message ? error.message : String(error)}`)
+    }
+    try {
+      const parsed = JSON.parse(text)
+      if (!Array.isArray(parsed)) throw new Error('预设文件不是数组')
+      return { presets: parsed }
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error)
+      return {
+        presets: [],
+        readOnly: true,
+        warning: `预设文件无法解析（${detail}），本次会话不写入预设；原文件保留，可手工改名备份后重试。`,
+      }
+    }
+  })
+
+  ipcMain.handle('presets:save', (_event, presets) => {
+    if (!Array.isArray(presets) || !presets.every((item) => item && typeof item === 'object')) {
+      throw new Error('预设数据格式不正确')
+    }
+    const text = JSON.stringify(presets, null, 2)
+    if (Buffer.byteLength(text, 'utf8') > PRESET_MAX_BYTES) {
+      throw new Error('预设体积超出上限，请先删除几条自定义预设')
+    }
+    const file = presetFile()
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    if (fs.existsSync(file)) {
+      try {
+        fs.copyFileSync(file, `${file}.bak`)
+      } catch {
+        // 备份是尽力而为，失败不阻断正常保存
+      }
+    }
+    const tmp = `${file}.tmp`
+    fs.writeFileSync(tmp, text, 'utf8')
+    fs.renameSync(tmp, file)
+    return { ok: true, file }
   })
 
   /** 标注层读取：文件不存在返回 null；解析失败直接抛错，由渲染进程转入只读，绝不覆盖原文件。 */

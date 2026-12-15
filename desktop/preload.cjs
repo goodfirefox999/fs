@@ -11,4 +11,6 @@ contextBridge.exposeInMainWorld('desktop', {
   saveLuanTou: (archiveId, layer) => ipcRenderer.invoke('luantou:save', archiveId, layer),
   removeLuanTou: (archiveId) => ipcRenderer.invoke('luantou:remove', archiveId),
   listLuanTouIds: () => ipcRenderer.invoke('luantou:list'),
+  loadPresets: () => ipcRenderer.invoke('presets:load'),
+  savePresets: (presets) => ipcRenderer.invoke('presets:save', presets),
 })

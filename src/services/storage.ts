@@ -3,6 +3,8 @@ export const STORAGE_KEYS = {
   current: 'jl_current_v1',
   entitlements: 'jl_entitlements_v1',
   settings: 'jl_settings_v1',
+  /** 流派预设（B3）：只存本机，不进档案与 inputHash */
+  presets: 'jl_presets_v1',
   /** 本地模式下的意见反馈（不上传云端） */
   feedback: 'jl_feedback_v1',
 } as const
