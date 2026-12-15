@@ -1,0 +1,45 @@
+# 本分支（fengshui-root）只收根目录的可公开文档与脚本。
+# 下面每一类都写明原因：即使日后在根目录直接 git add -A 也不会误入。
+
+# —— 大文件与二进制备份 ——
+# DEM 栅格与分析栅格（data/ 约 41 GB，>50 MB 的 58 个）、哨兵-2 命中清单、
+# 以及 data/cases/forum_scrape/ 下的第三方论坛抓取产物（帖子库与图片）
+/data/
+# 桌面构建产物（含 mac-arm64/居境罗盘.app）与调试用打包配置
+/release/
+# git 二进制备份
+*.bundle
+# QGIS 附件包（二进制）
+qgis/guangxi_terrain_attachments.zip
+
+# —— 含个人数据 ——
+# QGIS 工程头与作者字段写有保存者姓名与本机用户名；可用 scripts/10_build_qgis_project.py 重新生成
+qgis/*.qgs
+qgis/*.qgs~
+
+# —— 其他仓库的工作副本（各自独立版本控制）——
+/fengshui-mp/
+/fengshui-collector/
+/zeri/
+
+# —— 工具缓存与快照 ——
+__pycache__/
+*.pyc
+.DS_Store
+.venv-dem/
+.merkle-snapshot.json
+.wbapp_*.genie
+.arts/
+.bisect/
+.box-agent/
+.box-agent-scratch/
+.codeartsdoer/
+.freebuff/
+.omc/
+.rewrite-verify/
+.runtime/
+.screenshots/
+.security/
+.workbuddy/
+.workbuddy-ai/
+.zwork/
