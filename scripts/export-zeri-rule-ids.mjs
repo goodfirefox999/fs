@@ -5,8 +5,9 @@
 // 用法：
 //   node scripts/export-zeri-rule-ids.mjs [输出路径]          写入清单
 //   node scripts/export-zeri-rule-ids.mjs --check [已有清单]   只校验 id 集合一致，不写文件
-//   默认目标为 ../zeri/core-rule/config/ts_rule_ids.txt（两仓并排的工作区布局）。
-//   提交前若 lint 报「TS 规则未登记映射」，先补 ts_parity.yaml 再提交，不要删清单项。
+//   默认目标为 tests/fixtures/ts_rule_ids.txt（复制自 zeri 归档夹具，见
+//   tests/fixtures/PARITY-SOURCES.md 与 docs/ZERI-ARCHIVE-2026-12-16.md）。
+//   zeri 已归档为研究原型，本仓 verify 不再依赖外部 zeri 工作副本；需要同步时可显式传路径。
 //
 // 校验只比对规则 id 行（忽略 # 注释头）：头部曾经写入 .ts 文件数，随仓库增删文件
 // 漂移，导致「规则没变但 verify 必红」；跨仓 diff 也不能在 mp 仓内用 git diff 判定。
@@ -20,7 +21,7 @@ const root = resolve(here, '..')
 const args = process.argv.slice(2)
 const checkMode = args.includes('--check')
 const outArg = args.find((arg) => !arg.startsWith('--'))
-const out = outArg ?? resolve(root, '..', 'zeri', 'core-rule', 'config', 'ts_rule_ids.txt')
+const out = outArg ?? resolve(root, 'tests', 'fixtures', 'ts_rule_ids.txt')
 
 function walk(dir) {
   const out = []
@@ -63,7 +64,7 @@ if (checkMode) {
   try {
     existing = readIds(out)
   } catch (error) {
-    console.error(`无法读取 zeri 规则清单 ${out}：${error instanceof Error ? error.message : String(error)}`)
+    console.error(`无法读取规则 id 夹具 ${out}：${error instanceof Error ? error.message : String(error)}`)
     process.exit(1)
   }
   const added = ruleIds.filter((id) => !existing.includes(id))

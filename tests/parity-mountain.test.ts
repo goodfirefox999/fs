@@ -7,11 +7,13 @@ import { resolveMountain } from '@/core/constants/shan24'
  * 双端确定性底座对拍（zeri/docs/ts-parity.md §3）。
  * Python 侧基准由 zeri/tools/parity_snapshot.py 生成；本测试逐点比对 0~359.9°。
  *
- * 基准文件缺失时 skip（两仓独立，不强制 CI 同时 checkout）；
- * 存在则 3600 点必须全等，任一处口径漂移立即红。
+ * 基准优先读本仓已归档夹具 `tests/fixtures/parity-mountain.json`
+ * （来源与许可状态见 `tests/fixtures/PARITY-SOURCES.md` / `docs/ZERI-ARCHIVE-2026-12-16.md`）；
+ * 仍保留环境变量与旧工作区路径回退。夹具存在则 3600 点必须全等，任一处口径漂移立即红。
  */
 const CANDIDATES = [
   process.env.PARITY_MOUNTAIN_JSON || '',
+  path.resolve(__dirname, 'fixtures/parity-mountain.json'),
   path.resolve(__dirname, '../../zeri/tests/fixtures/parity-mountain.json'),
   path.resolve(__dirname, '../zeri/tests/fixtures/parity-mountain.json'),
 ].filter(Boolean)
