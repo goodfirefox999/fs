@@ -29,9 +29,9 @@ src/core/zeri/     多流派择日引擎：历法事实层、大煞前置层、�
 src/core/astro/    太阳视黄经与均时差（Meeus 截断式，精度已逐日校验）
 src/components/    罗盘、九宫盘等展示组件
 src/pages/         首页、建档、报告、罗盘、择日、分享图、档案、我的、说明
-src/stores/        Pinia：档案、草稿、应用设置与权益缓存
-src/services/      云开发调用、支付、本地存储
-cloudfunctions/    云函数（登录、下单、支付回调、权益、内容、反馈、埋点）
+src/stores/        Pinia：档案、草稿、应用设置、预设与最近使用
+src/services/      本地内容与存储服务（云端调用已停用）
+cloudfunctions/    早期小程序云函数遗留目录（当前客户端不调用）
 scripts/           内容包生成、合规扫描
 tests/             金标准与规则测试
 ```
@@ -90,76 +90,27 @@ npm run desktop:dist    # electron-builder 打 macOS dmg + zip（未签名，本
 - 首次装 Electron 需国内镜像：`ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ npm i`。
 - 当前只支持 macOS arm64 本地构建；对外分发需自行处理开发者证书与公证。
 
-## 小程序接入
+## 小程序 / H5 本地模式
 
-1. 在 `src/manifest.json` 的 `mp-weixin.appid` 填入小程序 AppID；同时把根目录 `project.config.json` 的 `appid` 改为同一个值（`touristappid` 仅用于界面预览，云开发需要真实 AppID）。
-2. 开通微信云开发，创建环境，把环境 ID 写入 `.env`：
-   ```bash
-   VITE_CLOUD_ENV=your-cloud-env-id
-   ```
-   未配置时 SDK 使用默认环境。
-3. 在云开发控制台创建集合（权限均设为「所有用户不可读写」，只允许云函数访问）：
+当前主线是本地应用（桌面端 Electron，兼有 H5 与微信小程序构建产物）：
 
-   | 集合 | 用途 |
-   | --- | --- |
-   | `orders` | 虚拟支付订单 |
-   | `entitlements` | 单份报告权益（`openid + archiveId`） |
-   | `users` | 登录用户记录 |
-   | `feedback` | 意见反馈 |
-   | `events` | 轻量埋点 |
-
-   建议为 `orders.outTradeNo`、`entitlements.openid + archiveId` 建索引。
-4. 在开发者工具中右键各云函数目录，选择「上传并部署：云端安装依赖」。云函数：
-
-   | 云函数 | 说明 |
-   | --- | --- |
-   | `login` | 写入/更新用户记录，返回 openid |
-   | `createVirtualOrder` | `code2Session` 校验身份、落单、生成支付签名 |
-   | `virtualPayNotify` | 发货回调，幂等写入权益（HTTP 触发） |
-   | `getEntitlement` | 查询某档案是否已解锁 |
-   | `getReportContent` | 校验权益后返回完整内容包 |
-   | `feedback` | 存储用户反馈 |
-   | `track` | 存储白名单埋点 |
-
-5. `virtualPayNotify` 需要「HTTP 访问服务」路径，把公网地址配置为微信虚拟支付后台的发货推送地址；地址带上随机 token 查询参数，并在云函数环境变量设置同名 `XPAY_NOTIFY_TOKEN`。
-
-### 支付环境变量（仅云端）
-
-| 变量 | 必填 | 说明 |
-| --- | --- | --- |
-| `WX_APPID` | 是 | 小程序 AppID |
-| `WX_SECRET` | 是 | 小程序 AppSecret（不要写入前端） |
-| `XPAY_OFFER_ID` | 是 | 虚拟支付 offerId |
-| `XPAY_APP_KEY` | 是 | 虚拟支付 AppKey |
-| `XPAY_ENV` | 否 | `0` 正式、`1` 沙箱，默认 `0` |
-| `XPAY_PLATFORM` | 否 | 默认 `android` |
-| `XPAY_SIGN_URI` | 否 | 支付签名 uri，默认 `requestVirtualPayment` |
-| `XPAY_NOTIFY_TOKEN` | 是 | 回调地址共享 token；未配置时云函数 fail-closed（拒绝所有回调） |
-
-**上线前必须核对：**
-
-- `paySig` 的签名 uri 与微信官方最新文档一致（本仓库默认 `requestVirtualPayment`，可用 `XPAY_SIGN_URI` 覆盖）。
-- 虚拟支付后台的商品 `productId`、价格与 `createVirtualOrder` 中的 `PRODUCTS` 一致；当前商品为 `report_single_990`（990 分）。
-- 小程序类目与虚拟支付资质已通过审核；iOS 端虚拟支付能力以微信当期规则为准。
-- 回调返回 `{"ErrCode":0,"ErrMsg":"success"}`；重复回调按幂等处理。
-- 回调必须带正确 token，且 `MsgType`/`Event`/`Env` 与微信官方报文一致；`xpay_refund_notify` 会把订单置为 `REFUNDED` 并收回对应权益。
-- AppSecret、AppKey 只存在于云函数环境变量，前端不得出现。
+- 全部功能与 81 组完整内容随程序分发，离线可用；无账号、无联网校验、无计费或权限门槛。
+- 档案、设置、预设、最近使用与反馈只保存在本机，不上传云端。
+- 若构建微信小程序需要真机定位或正式 AppID，在 `src/manifest.json` 的 `mp-weixin.appid` 与根目录 `project.config.json` 的 `appid` 填入自己的值即可。
+- `cloudfunctions/` 目录与 `scripts/test-payment-dedup.cjs`、`scripts/test-refund-guard.cjs` 是早期小程序云开发方案的遗留资产，当前客户端不再调用；不需要配置云开发环境或任何支付相关变量。
 
 ## 内容包
 
-完整 81 组双星正文只存在于云端函数目录：
+完整 81 组双星正文随客户端打包在 `src/core/data/shuangxing.json`，客户端直接读取本地内容包。
 
 ```bash
-npm run content   # 重新生成 cloudfunctions/getReportContent/content/shuangxing.json
+npm run content   # 重新生成 src/core/data/shuangxing.json（并同步遗留云函数目录副本）
 ```
-
-客户端只内置预览生成器；H5 开发环境通过 Vite 中间件 `/api/content` 读取同一份文件，生产小程序必须通过 `getReportContent` 且已解锁该档案。
 
 ## 数据与隐私
 
-- 档案、设置、权益缓存保存在本机；档案不上传云端。
-- 云端仅保存 openid、订单、权益、反馈与埋点。
-- 删除本机档案后无法在应用内自动恢复，购买记录仍保留在云端但不会自动重建档案，请在删除前自行备份。
+- 档案、设置、预设、最近使用与反馈保存在本机；档案不上传云端。
+- 删除本机档案后无法在应用内自动恢复，重要档案请提前自行备份。
 - 定位仅在用户主动点击「按当前位置推荐城市」时请求一次，用于匹配参考磁偏角。
 
 ## 本地档案库（schema / 迁移 / 对比归因）
@@ -209,11 +160,11 @@ npm run content   # 重新生成 cloudfunctions/getReportContent/content/shuangx
 
 ## 已实现与未实现
 
-已实现：三元九运排盘、兼向出卦与替卦起星（同宫同阴阳不替、阴阳互兼用替、出卦必替）、五黄入中策略、旺山旺向/上山下水等格局、八宅命卦与八分区、120 分金、仙命纳音比对、择日硬条件筛选、《钦定协纪辨方书》宜忌等第与神煞起例、吉神宜趋／凶煞宜忌／二十八宿／值神／吉时／吉神方位、年度/月度紫白、罗盘采样与手动输入、九宫/分析/八宅/仙命/择日报告、分享图、本地档案、按份解锁。
+已实现：三元九运排盘、兼向出卦与替卦起星（同宫同阴阳不替、阴阳互兼用替、出卦必替）、五黄入中策略、旺山旺向/上山下水等格局、八宅命卦与八分区、120 分金、仙命纳音比对、择日硬条件筛选、《钦定协纪辨方书》宜忌等第与神煞起例、吉神宜趋／凶煞宜忌／二十八宿／值神／吉时／吉神方位、年度/月度紫白、罗盘采样与手动输入、九宫/分析/八宅/仙命/择日报告、分享图、本地档案与完整内容包。
 
 月支与太岁按「交节当日、立春当日」切换，与传统通书一致（lunar-javascript 的 Exact 系列按交节时刻切换，日级择日会差一天）。
 
-未实现/需人工复核：丧坑、丧窟、刺穴、地虎食骨等流派差异大的分金细则；天星派的太阴、五星与四余；日课干支到六十四卦的流派映射；小程序码分享；云端档案同步；真实支付联调（需 AppID、资质与真机）；规格中的 AI 解释层（需生成式 AI 备案与内容审核方案后再上线）。
+未实现/需人工复核：丧坑、丧窟、刺穴、地虎食骨等流派差异大的分金细则；天星派的太阴、五星与四余；日课干支到六十四卦的流派映射；小程序码分享；云端档案同步；规格中的 AI 解释层（需生成式 AI 备案与内容审核方案后再上线）。
 
 ## 多流派择日引擎（`src/core/zeri/`）
 

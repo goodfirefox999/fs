@@ -235,7 +235,7 @@ export function buildReport(archive: Archive, options: ReportOptions = {}): Repo
     warnings.push({
       code: 'CONTENT_UNAVAILABLE',
       level: 'CAUTION',
-      text: '已解锁但完整内容加载失败，请检查网络后重试；当前仍显示预览内容。',
+      text: '完整内容加载失败，请重试；当前仍显示预览内容。',
     })
   }
 

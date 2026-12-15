@@ -2,9 +2,14 @@
 // 导出 src/core/zeri 下全部规则 id（D3_* 大煞 + 五派 packs ruleId），供 zeri 仓
 // core-rule/config/ts_parity.yaml 的 lint 校验（ts-parity §4 第 2 条「禁止 TS 侧先上线未考证规则」）。
 //
-// 用法：node scripts/export-zeri-rule-ids.mjs [输出路径]
-//   默认输出到 ../zeri/core-rule/config/ts_rule_ids.txt（两仓并排的工作区布局）。
+// 用法：
+//   node scripts/export-zeri-rule-ids.mjs [输出路径]          写入清单
+//   node scripts/export-zeri-rule-ids.mjs --check [已有清单]   只校验 id 集合一致，不写文件
+//   默认目标为 ../zeri/core-rule/config/ts_rule_ids.txt（两仓并排的工作区布局）。
 //   提交前若 lint 报「TS 规则未登记映射」，先补 ts_parity.yaml 再提交，不要删清单项。
+//
+// 校验只比对规则 id 行（忽略 # 注释头）：头部曾经写入 .ts 文件数，随仓库增删文件
+// 漂移，导致「规则没变但 verify 必红」；跨仓 diff 也不能在 mp 仓内用 git diff 判定。
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname, resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -12,7 +17,10 @@ import { globSync } from 'node:fs'  // Node 22+；低版本回退见下方 _glob
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '..')
-const out = process.argv[2] ?? resolve(root, '..', 'zeri', 'core-rule', 'config', 'ts_rule_ids.txt')
+const args = process.argv.slice(2)
+const checkMode = args.includes('--check')
+const outArg = args.find((arg) => !arg.startsWith('--'))
+const out = outArg ?? resolve(root, '..', 'zeri', 'core-rule', 'config', 'ts_rule_ids.txt')
 
 function walk(dir) {
   const out = []
@@ -39,9 +47,37 @@ if (ruleIds.length === 0) {
 }
 const header = [
   '# 由 fengshui-mp/scripts/export-zeri-rule-ids.mjs 生成，勿手改；提交前重跑。',
-  `# 源：fengshui-mp src/core/zeri（${files.length} 个 .ts）`,
+  '# 源：fengshui-mp src/core/zeri',
   '',
 ].join('\n')
-mkdirSync(dirname(out), { recursive: true })
-writeFileSync(out, header + ruleIds.join('\n') + '\n')
-console.log(`导出 ${ruleIds.length} 个 TS 规则 id → ${out}`)
+
+function readIds(file) {
+  return readFileSync(file, 'utf8')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#'))
+}
+
+if (checkMode) {
+  let existing
+  try {
+    existing = readIds(out)
+  } catch (error) {
+    console.error(`无法读取 zeri 规则清单 ${out}：${error instanceof Error ? error.message : String(error)}`)
+    process.exit(1)
+  }
+  const added = ruleIds.filter((id) => !existing.includes(id))
+  const removed = existing.filter((id) => !ruleIds.includes(id))
+  if (added.length || removed.length || existing.join('\n') !== ruleIds.join('\n')) {
+    console.error('TS 规则 id 与 zeri 侧 ts_rule_ids.txt 不一致：')
+    if (added.length) console.error(`  TS 新增未登记：${added.join(', ')}`)
+    if (removed.length) console.error(`  清单多出但 TS 已无：${removed.join(', ')}`)
+    if (!added.length && !removed.length) console.error('  规则集合相同但顺序不同，请重跑 export:zeri-ids')
+    process.exit(1)
+  }
+  console.log(`校验通过：${ruleIds.length} 个 TS 规则 id 与 ${out} 一致`)
+} else {
+  mkdirSync(dirname(out), { recursive: true })
+  writeFileSync(out, header + ruleIds.join('\n') + '\n')
+  console.log(`导出 ${ruleIds.length} 个 TS 规则 id → ${out}`)
+}

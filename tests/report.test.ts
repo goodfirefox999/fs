@@ -84,7 +84,7 @@ describe('报告组装', () => {
     expect(zeriCategoryOf(yinArchive())).toBe('YIN_ANZANG')
   })
 
-  it('阳宅报告预览两宫，解锁后完整下发', () => {
+  it('阳宅报告预览两宫，完整内容下发后全部可见', () => {
     const archive = yangArchive()
     const preview = buildReport(archive)
     expect(preview.chart.pattern).toBe('SHUANG_XING_DAO_XIANG')
@@ -116,9 +116,12 @@ describe('报告组装', () => {
     expect(face?.analysis).toContain('纪念地')
   })
 
-  it('解锁但内容缺失时给出提示', () => {
+  it('完整内容缺失时给出提示', () => {
     const report = buildReport(yangArchive(), { unlocked: true, contents: null })
     expect(report.warnings.some((item) => item.code === 'CONTENT_UNAVAILABLE')).toBe(true)
+    expect(report.warnings.find((item) => item.code === 'CONTENT_UNAVAILABLE')?.text).toContain(
+      '完整内容加载失败',
+    )
     expect(report.insights.filter((item) => !item.locked)).toHaveLength(2)
   })
 

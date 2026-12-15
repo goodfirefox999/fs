@@ -106,7 +106,7 @@ export function buildInsights(
       palace: palace.palace,
       comboKey,
       title: preview.title,
-      analysis: '该宫位的完整分析需解锁后查看。',
+      analysis: '该宫位的完整内容尚未加载。',
       actions: [],
       riskLevel: preview.riskLevel,
       locked: true,

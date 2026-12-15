@@ -113,12 +113,8 @@ function onDeclinationBlur(event: Event) {
 }
 
 async function refreshContent() {
-  const target = appStore.unlockedIds[0]
-  if (!target) {
-    uni.showToast({ title: '解锁一份完整分析后可加载内容包', icon: 'none' })
-    return
-  }
-  await appStore.loadContent(target, true)
+  // 本地模式：内容随包分发，直接重读本地内容包，不依赖旧权益记录。
+  await appStore.loadContent('', true)
   uni.showToast({
     title: appStore.content ? '内容包已更新' : appStore.contentError || '加载失败',
     icon: 'none',
@@ -136,7 +132,7 @@ function openReport(id: string) {
 function clearArchives() {
   uni.showModal({
     title: '清空档案',
-    content: '将删除本机全部环境档案与当前选择，已购权益不受影响。',
+    content: '将删除本机全部环境档案与当前选择。',
     confirmText: '清空',
     confirmColor: '#8E3B2F',
     success: (result) => {
@@ -257,7 +253,7 @@ function clearAll() {
         </view>
         <view class="divider" />
         <text class="hint">
-          本地模式：完整分析内容随程序分发，离线可用，无需解锁；每条结论旁标注证据等级（核 / 算 / 通 / 派），请勿把「通」「派」当作已确认的定论。
+          本地模式：完整内容随程序分发，离线可用；每条结论旁标注证据等级（核 / 算 / 通 / 派），请勿把「通」「派」当作已确认的定论。
         </text>
       </view>
 
@@ -467,37 +463,6 @@ function clearAll() {
 }
 .row-between {
   gap: 20rpx;
-}
-.unlock-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12rpx;
-}
-.unlock-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18rpx;
-  padding: 20rpx;
-  border: 1rpx solid var(--line);
-  border-left: 3rpx solid var(--jade);
-  border-radius: var(--radius-sm);
-  background: var(--surface-warm);
-}
-.unlock-main {
-  min-width: 0;
-}
-.unlock-title {
-  display: block;
-  overflow: hidden;
-  color: var(--ink);
-  font-size: 25rpx;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.unlock-meta {
-  display: block;
-  margin-top: 5rpx;
 }
 .menu-card {
   padding: 0 28rpx;

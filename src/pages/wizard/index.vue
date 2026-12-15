@@ -687,7 +687,7 @@ function submit() {
           </view>
         </template>
         <text class="hint summary-hint">
-          提交后档案保存在本机，可随时回到档案页修改信息或重新定向。完整分析需按份解锁。
+          提交后档案保存在本机，可随时回到档案页修改信息或重新定向；完整内容随程序分发，离线可用。
         </text>
       </view>
 

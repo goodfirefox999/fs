@@ -35,7 +35,7 @@ onLoad((query) => {
   const found = archiveStore.getById(archiveId.value)
   if (!found) return
   archive.value = found
-  report.value = buildReport(found, { contents: null, unlocked: false, zeri: [] })
+  report.value = buildReport(found, { contents: null, zeri: [] })
   setTimeout(() => drawPoster(), 120)
 })
 

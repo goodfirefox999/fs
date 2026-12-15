@@ -4,12 +4,11 @@ import localContent from '@/core/data/shuangxing.json'
 /**
  * 本地运行模式（2026-12-14 起）。
  *
- * 产品定位调整为「本地应用」：不再做微信小程序，因此
- *   - 完整分析内容随客户端打包（src/core/data/shuangxing.json），不再走云函数；
- *   - 不再有付费解锁与权益校验；
+ * 产品定位调整为「本地应用」：不再依赖小程序云端，因此
+ *   - 完整内容随客户端打包（src/core/data/shuangxing.json），不再走云函数；
+ *   - 不做任何账号、计费或权限校验；
  *   - 埋点与登录等云端调用全部停用。
- * cloudfunctions/ 目录保留但不再被客户端调用；若将来重新上架小程序，
- * 需要恢复这里的云端分支与支付/权益校验（见 git 历史）。
+ * cloudfunctions/ 目录仅作历史遗留保留，客户端不再调用。
  */
 
 /** 完整分析内容：随包分发，离线可用。 */
@@ -35,7 +34,7 @@ export async function fetchContent(archiveId: string): Promise<ContentBundle> {
   return localContentBundle()
 }
 
-/** 本地模式：全部档案均为完整分析，无付费墙。 */
+/** 本地模式：全部档案均可查看完整内容。 */
 export async function checkEntitlement(archiveId: string): Promise<boolean> {
   void archiveId
   return true

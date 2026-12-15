@@ -187,7 +187,7 @@ function summary(facingDeg: number) {
       </view>
 
       <view class="footnote">
-        <text>删除档案仅影响本机记录；云端购买记录不会自动恢复本机档案，请谨慎删除。</text>
+        <text>删除档案仅影响本机记录，删除后无法在应用内自动恢复，请谨慎删除。</text>
       </view>
     </view>
   </view>

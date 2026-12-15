@@ -38,35 +38,13 @@ export const useAppStore = defineStore('app', {
     content: null as ContentBundle | null,
     contentLoading: false,
     contentError: '',
-    entitlements: readStorage<Record<string, boolean>>(STORAGE_KEYS.entitlements, {}),
     settings: loadSettings(),
   }),
-  getters: {
-    unlockedIds(state): string[] {
-      return Object.keys(state.entitlements).filter(
-        (key) => state.entitlements[key] && key !== '__dev_all__'
-      )
-    },
-  },
   actions: {
-    /**
-     * 本地模式：所有档案都是完整分析。
-     *
-     * 旧实现读本地缓存的权益表，且只有「本地未解锁」时才去云端校验——这条链路
-     * 既可被改写本地存储绕过，也让桌面端永远停在「预览模式」（checkEntitlement 在
-     * 非微信端恒 false）。现在内容随包分发（services/cloud.ts），不再需要权益概念。
-     */
+    /** 本地模式：所有档案都是完整分析，内容随包分发。 */
     isUnlocked(archiveId: string): boolean {
       void archiveId
       return true
-    },
-    grantEntitlement(archiveId: string): void {
-      this.entitlements = { ...this.entitlements, [archiveId]: true }
-      writeStorage(STORAGE_KEYS.entitlements, this.entitlements)
-    },
-    resetEntitlements(): void {
-      this.entitlements = {}
-      removeStorage(STORAGE_KEYS.entitlements)
     },
     setSettings(patch: Partial<AppSettings>): void {
       this.settings = { ...this.settings, ...patch }
@@ -88,11 +66,11 @@ export const useAppStore = defineStore('app', {
       }
     },
     clearLocal(): void {
-      this.entitlements = {}
       this.content = null
       this.contentError = ''
       this.settings = { ...defaultSettings }
-      removeStorage(STORAGE_KEYS.entitlements)
+      // 清理旧版本遗留的本机记录键，避免残留数据占空间。
+      removeStorage('jl_entitlements_v1')
       removeStorage(STORAGE_KEYS.settings)
     },
   },

@@ -1,7 +1,6 @@
 export const STORAGE_KEYS = {
   archives: 'jl_archives_v1',
   current: 'jl_current_v1',
-  entitlements: 'jl_entitlements_v1',
   settings: 'jl_settings_v1',
   /** 流派预设（B3）：只存本机，不进档案与 inputHash */
   presets: 'jl_presets_v1',

@@ -57,7 +57,7 @@ import {
  * 所以总览页放一张可点击的判断链卡片，每段开头说明「这一段在判断什么」。
  *
  * 旧版是六个并列 tab（总览/九宫/分析/八宅或仙命/择日），看不出先后与依赖；
- * 且付费墙插在「分析」中间，把 7 个宫位藏起来——现在本地运行，内容随包分发，不再设付费墙。
+ * 且内容门禁插在「分析」中间，把 7 个宫位藏起来——现在本地运行，内容随包分发，直接展示。
  */
 
 const archiveStore = useArchiveStore()
@@ -214,7 +214,7 @@ async function refresh() {
     startDate: found.asOfDate ?? todayYmd(),
     daysCount: 90,
   })
-  // 本地模式：内容随包分发，无需权益校验。
+  // 本地模式：内容随包分发，直接使用本地内容包。
   if (!appStore.content) {
     await appStore.loadContent(found.id)
   }
@@ -566,9 +566,9 @@ function verificationLabel(status: VerificationStatus) {
             </view>
           </view>
 
-          <view v-if="!appStore.content" class="card unlock-card">
-            <text class="unlock-title serif">完整内容尚未加载</text>
-            <text class="unlock-desc">{{ appStore.contentError || '请重试。' }}</text>
+          <view v-if="!appStore.content" class="card content-card">
+            <text class="content-title serif">完整内容尚未加载</text>
+            <text class="content-desc">{{ appStore.contentError || '请重试。' }}</text>
             <button class="btn btn-ghost" :disabled="appStore.contentLoading" @click="retryContent">
               重新加载内容
             </button>
@@ -1879,7 +1879,7 @@ function verificationLabel(status: VerificationStatus) {
   text-align: right;
 }
 
-.unlock-card {
+.content-card {
   display: flex;
   flex-direction: column;
   gap: 18rpx;
@@ -1887,13 +1887,13 @@ function verificationLabel(status: VerificationStatus) {
   background: linear-gradient(150deg, var(--surface-warm), var(--surface-2)) !important;
 }
 
-.unlock-title {
+.content-title {
   color: var(--ink);
   font-size: 36rpx;
   line-height: 1.45;
 }
 
-.unlock-desc {
+.content-desc {
   color: var(--ink-2);
   font-size: 24rpx;
   line-height: 1.8;
