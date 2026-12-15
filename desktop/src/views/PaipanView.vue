@@ -8,6 +8,7 @@ import {
   isLayerOn,
   isPatternRuleId,
   layersNote,
+  palaceCellsOf,
   type PalaceLayerId,
 } from '@core/paipan/layers'
 import {
@@ -17,11 +18,16 @@ import {
 import { VERIFICATION_LABELS } from '@core/zeri/types'
 import { kouJingLine } from '@core/zeri/koujing'
 import type { Tendency } from '@core/zeri/types'
+import type { PalaceId, XuanKongPatternHit } from '@core/types'
 import type { WorkbenchState } from '../workbench'
+import ControlPanel from '../components/ControlPanel.vue'
 import PaipanGrid from '../components/PaipanGrid.vue'
 
 const props = defineProps<{ state: WorkbenchState; layers: PalaceLayerId[] }>()
-const emit = defineEmits<{ (event: 'toggle-layer', id: PalaceLayerId): void }>()
+const emit = defineEmits<{
+  (event: 'toggle-layer', id: PalaceLayerId): void
+  (event: 'scan'): void
+}>()
 
 /** 元运与年星按用事年份取；默认跟随工作台起始日，可单独改。 */
 const year = ref(Number(props.state.startDate.slice(0, 4)))
@@ -103,6 +109,27 @@ const visibleSchools = computed(() =>
   report.value.schools.filter((school) => school.school !== 'BA_ZHAI' || layerOn.value.bazhai),
 )
 
+/**
+ * 逐宫分析（B1 右栏）：数值与盘面同源（`palaceCellsOf`），按当前分层取，
+ * 命中项就是玄空卡片里那份格局判定结果，这里只按宫位重排，不另判、不新增结论。
+ */
+const palaceCells = computed(() => palaceCellsOf(paipanChart.value.chart, props.layers))
+
+/** 全盘项（九宫逐宫成立）只列一次，不在每宫重复。 */
+const wholeHits = computed<XuanKongPatternHit[]>(() =>
+  layerOn.value.patterns
+    ? paipanChart.value.patterns.hits.filter((hit) => hit.palaces.length === 9)
+    : [],
+)
+
+/** 单宫命中项：按宫位列出，名称与目标文案与格局清单同源。 */
+function palaceHits(palace: PalaceId): XuanKongPatternHit[] {
+  if (!layerOn.value.patterns) return []
+  return paipanChart.value.patterns.hits.filter(
+    (hit) => hit.palaces.length === 1 && hit.palaces[0] === palace,
+  )
+}
+
 /** 呈现分层：次级区条目（单宫伏吟／反吟）不与其余条目同级平铺。 */
 function primaryRules(school: PaipanSchoolResult) {
   return school.subRules.filter(
@@ -126,10 +153,6 @@ function secondaryRules(school: PaipanSchoolResult) {
         <span class="chip">仙命 {{ filledDeceased }}</span>
       </div>
       <div class="right">
-        <label class="field-inline">
-          <span class="muted">用事年份</span>
-          <input v-model.number="year" class="input year" type="number" min="1900" max="2100" />
-        </label>
         <span v-if="report.needsHumanReview" class="chip warn">含需人工复核项</span>
       </div>
     </header>
@@ -138,92 +161,142 @@ function secondaryRules(school: PaipanSchoolResult) {
       坐向与人员沿用「择日」页的输入，改那边这里会同步。四派并列，不做跨派合并。
     </p>
 
-    <p class="tip">{{ kouJing }}</p>
-
     <p v-if="report.dataGaps.length" class="alert warn">
       数据缺口：{{ report.dataGaps.join('；') }}
     </p>
 
-    <section class="card board">
-      <div class="card-title">
-        <span>九宫盘面</span>
-        <span class="muted small">分层开关只影响呈现，不进档案与哈希</span>
+    <div class="cols">
+      <!-- 左栏：输入与口径，复用择日页同一套控件（同一份工作台状态） -->
+      <div class="col left">
+        <section class="card year-card">
+          <div class="card-title"><span>排盘输入</span></div>
+          <label class="field-inline">
+            <span class="muted">用事年份</span>
+            <input v-model.number="year" class="input year" type="number" min="1900" max="2100" />
+          </label>
+        </section>
+        <div class="panel-wrap scroll">
+          <ControlPanel :state="state" @scan="emit('scan')" />
+        </div>
       </div>
-      <div class="layer-bar">
-        <button
-          v-for="item in layerOptions"
-          :key="item.id"
-          class="layer-chip"
-          :class="{ off: !isLayerOn(layers, item.id) }"
-          @click="emit('toggle-layer', item.id)"
-        >{{ item.label }}</button>
-      </div>
-      <p class="muted small layer-note">{{ layerNote }}</p>
-      <PaipanGrid :chart="paipanChart.chart" :layers="layers" />
-    </section>
 
-    <div class="grid">
-      <article v-for="school in visibleSchools" :key="school.school" class="card school">
-        <header class="head">
-          <b class="serif">{{ school.schoolLabel }}</b>
-          <span class="chip" :class="tone(school.tendency)">
-            {{ TENDENCY_LABEL[school.tendency] }}
-          </span>
-          <span v-if="school.status !== 'FULL'" class="chip warn">
-            {{ school.status === 'PARTIAL' ? '数据不足' : '不可用' }}
-          </span>
-        </header>
+      <!-- 中栏：九宫盘面与分层开关 -->
+      <section class="col center scroll">
+        <section class="card board">
+          <div class="card-title">
+            <span>九宫盘面</span>
+            <span class="muted small">分层开关只影响呈现，不进档案与哈希</span>
+          </div>
+          <div class="layer-bar">
+            <button
+              v-for="item in layerOptions"
+              :key="item.id"
+              class="layer-chip"
+              :class="{ off: !isLayerOn(layers, item.id) }"
+              @click="emit('toggle-layer', item.id)"
+            >{{ item.label }}</button>
+          </div>
+          <p class="muted small layer-note">{{ layerNote }}</p>
+          <PaipanGrid :chart="paipanChart.chart" :layers="layers" />
+        </section>
+      </section>
 
-        <p v-if="school.partialReason" class="muted small">{{ school.partialReason }}</p>
+      <!-- 右栏：解读（口径行、格局清单、逐宫分析） -->
+      <aside class="col right scroll">
+        <p class="tip koujing">{{ kouJing }}</p>
 
-        <ul class="rules">
-          <li v-for="rule in primaryRules(school)" :key="rule.ruleId">
-            <div class="rule-head">
-              <span class="rule-name">{{ rule.name }}</span>
-              <span v-if="rule.needsHumanReview" class="chip mini warn">复核</span>
-              <span
-                v-if="rule.verification"
-                class="chip mini"
-                :class="rule.verification === 'verified_by_human' ? 'ok' : 'muted'"
-              >
-                {{ VERIFICATION_LABELS[rule.verification] }}
+        <div class="schools">
+          <article v-for="school in visibleSchools" :key="school.school" class="card school">
+            <header class="head">
+              <b class="serif">{{ school.schoolLabel }}</b>
+              <span class="chip" :class="tone(school.tendency)">
+                {{ TENDENCY_LABEL[school.tendency] }}
               </span>
-            </div>
-            <div class="verdict">{{ rule.verdict ?? '—' }}</div>
-            <p v-for="(reason, index) in rule.reasons" :key="index" class="reason">{{ reason }}</p>
-            <p class="src">{{ rule.source.title }}</p>
-          </li>
-        </ul>
+              <span v-if="school.status !== 'FULL'" class="chip warn">
+                {{ school.status === 'PARTIAL' ? '数据不足' : '不可用' }}
+              </span>
+            </header>
 
-        <!-- 次级区：结构性必中的单宫伏吟／反吟，小字呈现，不与主要格局同级平铺 -->
-        <div v-if="secondaryRules(school).length" class="secondary">
-          <p class="secondary-title">{{ SECONDARY_TITLE }}</p>
-          <p class="muted small">{{ SECONDARY_NOTE }}</p>
-          <ul class="rules secondary-rules">
-            <li v-for="rule in secondaryRules(school)" :key="rule.ruleId">
-              <div class="rule-head">
-                <span class="rule-name">{{ rule.name }}</span>
-                <span class="chip mini muted">{{ rule.verdict ?? '—' }}</span>
-                <span v-if="rule.verification" class="chip mini muted">
-                  {{ VERIFICATION_LABELS[rule.verification] }}
-                </span>
-              </div>
-              <p v-for="(reason, index) in rule.reasons" :key="index" class="reason">{{ reason }}</p>
-              <p class="src">{{ rule.source.title }}</p>
-            </li>
-          </ul>
+            <p v-if="school.partialReason" class="muted small">{{ school.partialReason }}</p>
+
+            <ul class="rules">
+              <li v-for="rule in primaryRules(school)" :key="rule.ruleId">
+                <div class="rule-head">
+                  <span class="rule-name">{{ rule.name }}</span>
+                  <span v-if="rule.needsHumanReview" class="chip mini warn">复核</span>
+                  <span
+                    v-if="rule.verification"
+                    class="chip mini"
+                    :class="rule.verification === 'verified_by_human' ? 'ok' : 'muted'"
+                  >
+                    {{ VERIFICATION_LABELS[rule.verification] }}
+                  </span>
+                </div>
+                <div class="verdict">{{ rule.verdict ?? '—' }}</div>
+                <p v-for="(reason, index) in rule.reasons" :key="index" class="reason">{{ reason }}</p>
+                <p class="src">{{ rule.source.title }}</p>
+              </li>
+            </ul>
+
+            <!-- 次级区：结构性必中的单宫伏吟／反吟，小字呈现，不与主要格局同级平铺 -->
+            <div v-if="secondaryRules(school).length" class="secondary">
+              <p class="secondary-title">{{ SECONDARY_TITLE }}</p>
+              <p class="muted small">{{ SECONDARY_NOTE }}</p>
+              <ul class="rules secondary-rules">
+                <li v-for="rule in secondaryRules(school)" :key="rule.ruleId">
+                  <div class="rule-head">
+                    <span class="rule-name">{{ rule.name }}</span>
+                    <span class="chip mini muted">{{ rule.verdict ?? '—' }}</span>
+                    <span v-if="rule.verification" class="chip mini muted">
+                      {{ VERIFICATION_LABELS[rule.verification] }}
+                    </span>
+                  </div>
+                  <p v-for="(reason, index) in rule.reasons" :key="index" class="reason">{{ reason }}</p>
+                  <p class="src">{{ rule.source.title }}</p>
+                </li>
+              </ul>
+            </div>
+
+            <p v-for="(flag, index) in school.conflictFlags" :key="index" class="conflict">
+              {{ flag }}
+            </p>
+          </article>
         </div>
 
-        <p v-for="(flag, index) in school.conflictFlags" :key="index" class="conflict">
-          {{ flag }}
-        </p>
-      </article>
-    </div>
+        <section class="card palaces">
+          <div class="card-title">
+            <span>逐宫分析</span>
+            <span class="muted small">数值与盘面同源，按当前分层显示</span>
+          </div>
+          <p v-for="hit in wholeHits" :key="hit.code" class="muted small whole-hit">
+            {{ hit.name }}：{{ hit.target }}
+          </p>
+          <ul class="palace-list">
+            <li v-for="cell in palaceCells" :key="cell.palace">
+              <div class="palace-head">
+                <b class="serif">{{ cell.trigram }}宫</b>
+                <span class="muted small">{{ cell.direction }}</span>
+              </div>
+              <div class="palace-stars">
+                <span v-if="cell.yun !== undefined" class="chip mini">运 {{ cell.yun }}</span>
+                <span v-if="cell.shan !== undefined" class="chip mini">山 {{ cell.shan }}</span>
+                <span v-if="cell.xiang !== undefined" class="chip mini">向 {{ cell.xiang }}</span>
+                <span v-if="cell.annual !== undefined" class="chip mini">年 {{ cell.annual }}</span>
+                <span v-if="cell.monthly !== undefined" class="chip mini">月 {{ cell.monthly }}</span>
+              </div>
+              <p v-for="hit in palaceHits(cell.palace)" :key="hit.code" class="reason">
+                {{ hit.name }}：{{ hit.target }}
+              </p>
+            </li>
+          </ul>
+        </section>
 
-    <section class="card notes">
-      <div class="card-title"><span>说明</span></div>
-      <p v-for="(note, index) in report.notes" :key="index" class="note">· {{ note }}</p>
-    </section>
+        <section class="card notes">
+          <div class="card-title"><span>说明</span></div>
+          <p v-for="(note, index) in report.notes" :key="index" class="note">· {{ note }}</p>
+        </section>
+      </aside>
+    </div>
   </section>
 </template>
 
@@ -234,7 +307,109 @@ function secondaryRules(school: PaipanSchoolResult) {
   flex-direction: column;
   gap: 10px;
   min-width: 0;
+  min-height: 0;
   overflow: auto;
+}
+
+/* B1 三栏：左栏输入与口径、中栏盘面、右栏解读；窄窗口（1180×720）下不横向溢出 */
+.cols {
+  flex: 1;
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.col {
+  min-width: 0;
+  min-height: 0;
+}
+
+.col.left {
+  width: 336px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.year-card {
+  flex: none;
+  padding: 10px 14px;
+}
+
+/* 左栏滚动落在这一层：择日页的 ControlPanel 自带 max-height:100% + .scroll，套一层只负责让出高度 */
+.panel-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.col.center {
+  flex: 1 1 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.col.right {
+  flex: 1 1 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tip.koujing {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink-2);
+}
+
+.schools {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.palace-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.palace-list li {
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--line);
+}
+
+.palace-list li:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.palace-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.palace-head b {
+  font-size: 13px;
+}
+
+.palace-stars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.whole-hit {
+  margin: 0 0 6px;
 }
 
 .bar {
@@ -293,12 +468,6 @@ function secondaryRules(school: PaipanSchoolResult) {
 .alert.warn {
   color: var(--gold);
   background: var(--gold-soft);
-}
-
-.grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
 }
 
 .school {

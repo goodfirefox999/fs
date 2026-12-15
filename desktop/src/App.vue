@@ -626,6 +626,7 @@ scan()
         :state="state"
         :layers="layers"
         @toggle-layer="toggleLayerById"
+        @scan="requestScan"
       />
       <CompassView v-else-if="module === 'compass'" :state="state" @scan="requestScan" />
       <LuanTouView

@@ -142,12 +142,9 @@ function tone(star: number): string {
   font-size: 11px;
 }
 
+/* 中宫格局标签走正常流：三栏窄格下原先的底部定位会压住运/年/月星数 */
 .center-pattern {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 4px;
-  text-align: center;
+  align-self: center;
   color: var(--clay);
   font-size: 10px;
 }

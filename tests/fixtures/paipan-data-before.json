@@ -1,0 +1,721 @@
+{
+  "report": {
+    "schools": [
+      {
+        "school": "BA_ZHAI",
+        "schoolLabel": "八宅",
+        "status": "FULL",
+        "tendency": "favorable",
+        "subRules": [
+          {
+            "ruleId": "BZ_MING_GUA_主命1",
+            "name": "主命1：命卦与宅卦",
+            "verdict": "命宅同组（西四命配西四宅）",
+            "reasons": [
+              "命卦 兑（西四命）",
+              "宅卦 乾（西四宅）"
+            ],
+            "source": {
+              "id": "BA_ZHAI",
+              "title": "《八宅明镜》通行本（东西四宅、命卦九星）",
+              "locus": "明·箬冠道人撰；本项目未逐条核对原书卷次",
+              "modern": "命卦按 1901–2099 年逐年表计算，已与独立 MIT 实现逐宫比对",
+              "lineageNote": "东西四宅分组与「同组为顺」属该派主张，不是历法事实；本产品只把它作为八宅一派的倾向输出，不合并进统一吉凶。"
+            },
+            "needsHumanReview": false
+          }
+        ],
+        "conflictFlags": [],
+        "needsHumanReview": false,
+        "extras": {
+          "houseGua": 6,
+          "houseGroup": "WEST",
+          "matchedMembers": 1,
+          "totalMembers": 1
+        }
+      },
+      {
+        "school": "XUAN_KONG",
+        "schoolLabel": "玄空飞星",
+        "status": "FULL",
+        "tendency": "neutral",
+        "subRules": [
+          {
+            "ruleId": "XK_PERIOD",
+            "name": "元运",
+            "verdict": "9 运",
+            "reasons": [
+              "坐山 乾 315°，向首 巽"
+            ],
+            "source": {
+              "id": "XUAN_KONG",
+              "title": "《沈氏玄空学》三元九运、山向飞星与替卦",
+              "locus": "清·沈竹礽，民国刊本；本项目未逐条核对原书卷次",
+              "modern": "九运 216 局（9 运 × 24 山）已与独立 MIT 实现逐宫比对",
+              "lineageNote": "旺山旺向、上山下水等格局判词属该派主张；五黄入中有「本山」与「寄坤」两说，本产品通过策略参数显式声明，不静默取一。"
+            },
+            "needsHumanReview": false
+          },
+          {
+            "ruleId": "XK_PATTERN",
+            "name": "山向格局",
+            "verdict": "双星到山",
+            "reasons": [
+              "当运山星与向星同聚坐山，传统重内聚与靠山；向首宜保持通透，但不宜过度空旷。"
+            ],
+            "source": {
+              "id": "XUAN_KONG",
+              "title": "《沈氏玄空学》三元九运、山向飞星与替卦",
+              "locus": "清·沈竹礽，民国刊本；本项目未逐条核对原书卷次",
+              "modern": "九运 216 局（9 运 × 24 山）已与独立 MIT 实现逐宫比对",
+              "lineageNote": "旺山旺向、上山下水等格局判词属该派主张；五黄入中有「本山」与「寄坤」两说，本产品通过策略参数显式声明，不静默取一。"
+            },
+            "needsHumanReview": true
+          },
+          {
+            "ruleId": "XK_JIAN_XIANG",
+            "name": "兼向与替卦",
+            "verdict": "正针不兼",
+            "reasons": [
+              "兼向类型 ZHENG"
+            ],
+            "source": {
+              "id": "XUAN_KONG",
+              "title": "《沈氏玄空学》三元九运、山向飞星与替卦",
+              "locus": "清·沈竹礽，民国刊本；本项目未逐条核对原书卷次",
+              "modern": "九运 216 局（9 运 × 24 山）已与独立 MIT 实现逐宫比对",
+              "lineageNote": "旺山旺向、上山下水等格局判词属该派主张；五黄入中有「本山」与「寄坤」两说，本产品通过策略参数显式声明，不静默取一。"
+            },
+            "needsHumanReview": false
+          },
+          {
+            "ruleId": "XK_PATTERN_SHAN_HE_SHI",
+            "name": "山星合十",
+            "verdict": "九宫逐宫（山星＋运星）",
+            "reasons": [
+              "九宫每一宫的山星与运星相加为十。"
+            ],
+            "source": {
+              "id": "XK_PATTERN_HE_SHI",
+              "title": "《沈氏玄空学》合十（山星、向星与运盘）",
+              "locus": "清·沈竹礽，民国刊本；本项目未逐条核对原书卷次",
+              "modern": "判定条件已与三套独立实现逐局对拍：@soul-atelier/xuankong v0.4.0（MIT）下卦 216 局、voidforall/fengshui.skill（MIT）下卦 216 局与替卦 216 局、Brhiza/mingyu（MIT）同一批 432 局的判定结果",
+              "lineageNote": "判定条件（九宫逐宫 山星＋运星＝10 或 向星＋运星＝10）与 @soul-atelier/xuankong、voidforall/fengshui.skill、Brhiza/mingyu 三套实现一致。",
+              "evidence": "computed"
+            },
+            "needsHumanReview": false,
+            "verification": "unverified",
+            "tier": "PRIMARY"
+          },
+          {
+            "ruleId": "XK_PATTERN_DAN_GONG_FU_YIN_SHAN",
+            "name": "单宫伏吟（山星）",
+            "verdict": "震宫（山星 3）",
+            "reasons": [
+              "山星在该宫等于元旦盘（洛书）本宫数；非全盘，只列数值相合之宫。"
+            ],
+            "source": {
+              "id": "XK_PATTERN_FAN_FU_YIN",
+              "title": "《沈氏玄空学》反吟伏吟",
+              "locus": "清·沈竹礽，民国刊本；本项目未逐条核对原书卷次",
+              "modern": "判定条件已与三套独立实现逐局对拍：@soul-atelier/xuankong v0.4.0（MIT）下卦 216 局、voidforall/fengshui.skill（MIT）下卦 216 局与替卦 216 局、Brhiza/mingyu（MIT）同一批 432 局的判定结果",
+              "lineageNote": "判定条件（盘面逐宫等于元旦盘本宫数为伏吟、与本宫数相加为十为反吟；九宫全中为全盘，否则只列数值相合之宫）与 @soul-atelier/xuankong、Brhiza/mingyu 一致；voidforall/fengshui.skill 只报全盘，不报单宫。非全盘时单宫项在结构上必有一宫命中，属数值关系陈述，不是稀有格局。",
+              "evidence": "computed"
+            },
+            "needsHumanReview": false,
+            "verification": "unverified",
+            "tier": "SECONDARY"
+          },
+          {
+            "ruleId": "XK_PATTERN_DAN_GONG_FAN_YIN_XIANG",
+            "name": "单宫反吟（向星）",
+            "verdict": "艮宫（向星 2）",
+            "reasons": [
+              "向星在该宫与元旦盘（洛书）本宫数相加为十；非全盘，只列数值相合之宫。"
+            ],
+            "source": {
+              "id": "XK_PATTERN_FAN_FU_YIN",
+              "title": "《沈氏玄空学》反吟伏吟",
+              "locus": "清·沈竹礽，民国刊本；本项目未逐条核对原书卷次",
+              "modern": "判定条件已与三套独立实现逐局对拍：@soul-atelier/xuankong v0.4.0（MIT）下卦 216 局、voidforall/fengshui.skill（MIT）下卦 216 局与替卦 216 局、Brhiza/mingyu（MIT）同一批 432 局的判定结果",
+              "lineageNote": "判定条件（盘面逐宫等于元旦盘本宫数为伏吟、与本宫数相加为十为反吟；九宫全中为全盘，否则只列数值相合之宫）与 @soul-atelier/xuankong、Brhiza/mingyu 一致；voidforall/fengshui.skill 只报全盘，不报单宫。非全盘时单宫项在结构上必有一宫命中，属数值关系陈述，不是稀有格局。",
+              "evidence": "computed"
+            },
+            "needsHumanReview": false,
+            "verification": "unverified",
+            "tier": "SECONDARY"
+          },
+          {
+            "ruleId": "XK_PATTERN_CHENG_MEN_FU",
+            "name": "副城门",
+            "verdict": "震宫（正东）",
+            "reasons": [
+              "向首巽的邻宫震宫：运盘星7入中，按该星本宫兑宫同元龙山酉的阴阳飞布后，该宫得9（旺星到位）。",
+              "城门成立只表示盘面条件满足，须结合实地门路、水口与来去水核实；盘面条件本身不构成结论，本工具不判定城门是否已开或已用。"
+            ],
+            "source": {
+              "id": "XK_PATTERN_CHENG_MEN",
+              "title": "《沈氏玄空学》城门诀（正／副城门，旺星到位）",
+              "locus": "清·沈竹礽，民国刊本；本项目未逐条核对原书卷次",
+              "modern": "判定条件已与两套独立实现逐局对拍：@soul-atelier/xuankong v0.4.0（MIT）与 Brhiza/mingyu（MIT），下卦 216 局与替卦 216 局共 432 局",
+              "lineageNote": "候选宫（向首宫左右邻宫）、正副（与向首洛书数差 5 者为正）与成立条件（该宫运盘星入中、按其本宫同元龙山阴阳飞布后该宫得当运数；运盘星为五黄时借当运本宫同元山定顺逆）与 @soul-atelier/xuankong、Brhiza/mingyu 一致；假城门（生气或向盘旺生水神）与换运升格仅 mingyu 单源，未实现。",
+              "evidence": "computed"
+            },
+            "needsHumanReview": false,
+            "verification": "unverified",
+            "tier": "PRIMARY"
+          },
+          {
+            "ruleId": "XK_PATTERN_ZHENG_LING",
+            "name": "正零神方位",
+            "verdict": "正神 正南·离宫；零神 正北·坎宫",
+            "reasons": [
+              "正神取当运数 9 所在洛书宫，零神取 1 所在洛书宫。"
+            ],
+            "source": {
+              "id": "XK_PATTERN_ZHENG_LING",
+              "title": "《沈氏玄空学》正神零神方位",
+              "locus": "清·沈竹礽，民国刊本；本项目未逐条核对原书卷次",
+              "modern": "判定条件已与三套独立实现逐局对拍：@soul-atelier/xuankong v0.4.0（MIT）下卦 216 局、voidforall/fengshui.skill（MIT）下卦 216 局与替卦 216 局、Brhiza/mingyu（MIT）同一批 432 局的判定结果",
+              "lineageNote": "正神取当运数所在洛书宫、零神取（10 − 当运数）所在洛书宫，与 @soul-atelier/xuankong、Brhiza/mingyu 一致；照神三方口径不一，未实现；五运两源口径不一致且须按年份区分前后十年，标为未计算。",
+              "evidence": "computed"
+            },
+            "needsHumanReview": false,
+            "verification": "unverified"
+          },
+          {
+            "ruleId": "XK_PATTERN_SCOPE",
+            "name": "格局清单口径",
+            "verdict": "命中 2 项",
+            "reasons": [
+              "已实现：父母三般卦、连珠三般卦、山星合十、向星合十、山向合十、伏吟（全盘／单宫，山星与向星分别判定）、反吟（全盘／单宫，山星与向星分别判定）、入囚（山星／向星）、城门（正／副，旺星到位）、正零神方位",
+              "未实现（各派判定条件分歧或仅单源）：假城门（生气或向盘旺生水神，单源）、城门换运升格（单源）、七星打劫、照神",
+              "单宫伏吟/反吟（结构性必中，仅供逐宫参考）：2 项，归入次级区，不计入命中。"
+            ],
+            "source": {
+              "id": "XUAN_KONG",
+              "title": "《沈氏玄空学》三元九运、山向飞星与替卦",
+              "locus": "清·沈竹礽，民国刊本；本项目未逐条核对原书卷次",
+              "modern": "九运 216 局（9 运 × 24 山）已与独立 MIT 实现逐宫比对",
+              "lineageNote": "旺山旺向、上山下水等格局判词属该派主张；五黄入中有「本山」与「寄坤」两说，本产品通过策略参数显式声明，不静默取一。"
+            },
+            "needsHumanReview": false,
+            "verification": "unverified"
+          }
+        ],
+        "conflictFlags": [],
+        "needsHumanReview": false,
+        "extras": {
+          "period": 9,
+          "pattern": "SHUANG_XING_DAO_SHAN",
+          "isJianXiang": false,
+          "tiGuaUsed": false,
+          "patternHits": 4
+        }
+      },
+      {
+        "school": "FEI_XING",
+        "schoolLabel": "流年紫白",
+        "status": "FULL",
+        "tendency": "neutral",
+        "subRules": [
+          {
+            "ruleId": "FX_CENTER",
+            "name": "年星入中",
+            "verdict": "一白入中",
+            "reasons": [
+              "2026 年（丙午）"
+            ],
+            "source": {
+              "id": "FEI_XING",
+              "title": "流年紫白九星（年星入中、太岁岁破三煞方位）",
+              "locus": "通书通行算法；上元甲子起一白，年星逆布九宫",
+              "modern": "年星锚点、节气月切换、三煞方位已与通书口径对齐",
+              "lineageNote": "年星起法与换年口径耦合：本产品按立春换年，与通书一致；若按正月初一换年，交节前后的年星会差一位。"
+            },
+            "needsHumanReview": false
+          },
+          {
+            "ruleId": "FX_TAISUI",
+            "name": "太岁方位",
+            "verdict": "午",
+            "reasons": [],
+            "source": {
+              "id": "FEI_XING",
+              "title": "流年紫白九星（年星入中、太岁岁破三煞方位）",
+              "locus": "通书通行算法；上元甲子起一白，年星逆布九宫",
+              "modern": "年星锚点、节气月切换、三煞方位已与通书口径对齐",
+              "lineageNote": "年星起法与换年口径耦合：本产品按立春换年，与通书一致；若按正月初一换年，交节前后的年星会差一位。"
+            },
+            "needsHumanReview": false
+          },
+          {
+            "ruleId": "FX_SUIPO",
+            "name": "岁破方位",
+            "verdict": "子",
+            "reasons": [],
+            "source": {
+              "id": "FEI_XING",
+              "title": "流年紫白九星（年星入中、太岁岁破三煞方位）",
+              "locus": "通书通行算法；上元甲子起一白，年星逆布九宫",
+              "modern": "年星锚点、节气月切换、三煞方位已与通书口径对齐",
+              "lineageNote": "年星起法与换年口径耦合：本产品按立春换年，与通书一致；若按正月初一换年，交节前后的年星会差一位。"
+            },
+            "needsHumanReview": false
+          },
+          {
+            "ruleId": "FX_SANSHA",
+            "name": "三煞方位",
+            "verdict": "北（亥子丑）（亥、子、丑）",
+            "reasons": [],
+            "source": {
+              "id": "FEI_XING",
+              "title": "流年紫白九星（年星入中、太岁岁破三煞方位）",
+              "locus": "通书通行算法；上元甲子起一白，年星逆布九宫",
+              "modern": "年星锚点、节气月切换、三煞方位已与通书口径对齐",
+              "lineageNote": "年星起法与换年口径耦合：本产品按立春换年，与通书一致；若按正月初一换年，交节前后的年星会差一位。"
+            },
+            "needsHumanReview": false
+          },
+          {
+            "ruleId": "FX_WU_HUANG",
+            "name": "五黄落宫",
+            "verdict": "正南·离宫",
+            "reasons": [
+              "五黄为年家常用方位，此处只列方位，不作吉凶判定"
+            ],
+            "source": {
+              "id": "FEI_XING",
+              "title": "流年紫白九星（年星入中、太岁岁破三煞方位）",
+              "locus": "通书通行算法；上元甲子起一白，年星逆布九宫",
+              "modern": "年星锚点、节气月切换、三煞方位已与通书口径对齐",
+              "lineageNote": "年星起法与换年口径耦合：本产品按立春换年，与通书一致；若按正月初一换年，交节前后的年星会差一位。"
+            },
+            "needsHumanReview": false
+          }
+        ],
+        "conflictFlags": [],
+        "needsHumanReview": false,
+        "extras": {
+          "centerStar": 1,
+          "yearGanZhi": "丙午"
+        }
+      },
+      {
+        "school": "XIAN_MING",
+        "schoolLabel": "仙命",
+        "status": "FULL",
+        "tendency": "neutral",
+        "subRules": [
+          {
+            "ruleId": "XM_先父",
+            "name": "先父：仙命与山向分金",
+            "verdict": "存在需要调整或复核的项目，请专业人士现场确认。",
+            "reasons": [
+              "仙命 戊寅（城头土·土）",
+              "坐山五行 金",
+              "分金 戊戌（平地木·木）",
+              "分金克仙命：分金戊戌纳音属木，克仙命纳音，可考虑同山其他分金线度。"
+            ],
+            "source": {
+              "id": "XIAN_MING",
+              "title": "仙命纳音与一百二十分金",
+              "locus": "六十甲子纳音为公版；一百二十分金每山五格，含空亡与旺相",
+              "modern": "纳音表与分金表为静态可审表，见 core/constants",
+              "lineageNote": "仙命与坐山/分金的关系有「纳音为主」与「正五行为主」两说；本产品分别输出 mountRelation 与 fenJinRelation，不合并为单一结论。"
+            },
+            "needsHumanReview": true
+          }
+        ],
+        "conflictFlags": [],
+        "needsHumanReview": true,
+        "extras": {
+          "verdict": "ADJUST",
+          "suggestedSlots": 3
+        }
+      }
+    ],
+    "dataGaps": [],
+    "notes": [
+      "四派回答的不是同一个问题：八宅问命宅配合、玄空问元运山向、紫白只出流年方位、仙命问亡命与分金。",
+      "本页并列展示各派原始倾向，不做跨派合并，也不给统一吉凶结论。",
+      "玄空元运：按用事日期 2026-03-01 的立春归属年（2026 年）取，为 9 运。",
+      "所有条目均为传统规则整理，需实地勘测与专业复核；不替代结构安全、消防与规划判断。"
+    ],
+    "needsHumanReview": true
+  },
+  "chart": {
+    "chart": {
+      "period": 9,
+      "sitting": {
+        "shan": "乾",
+        "deg": 315,
+        "palace": 6
+      },
+      "facing": {
+        "shan": "巽",
+        "deg": 135,
+        "palace": 4
+      },
+      "palaces": [
+        {
+          "palace": 1,
+          "trigram": "坎",
+          "direction": "正北",
+          "element": "水",
+          "yun": 5,
+          "shan": 5,
+          "xiang": 4,
+          "annual": 6,
+          "monthly": 4
+        },
+        {
+          "palace": 2,
+          "trigram": "坤",
+          "direction": "西南",
+          "element": "土",
+          "yun": 6,
+          "shan": 4,
+          "xiang": 5,
+          "annual": 7,
+          "monthly": 5
+        },
+        {
+          "palace": 3,
+          "trigram": "震",
+          "direction": "正东",
+          "element": "木",
+          "yun": 7,
+          "shan": 3,
+          "xiang": 6,
+          "annual": 8,
+          "monthly": 6
+        },
+        {
+          "palace": 4,
+          "trigram": "巽",
+          "direction": "东南",
+          "element": "木",
+          "yun": 8,
+          "shan": 2,
+          "xiang": 7,
+          "annual": 9,
+          "monthly": 7
+        },
+        {
+          "palace": 5,
+          "trigram": "中",
+          "direction": "中宫",
+          "element": "土",
+          "yun": 9,
+          "shan": 1,
+          "xiang": 8,
+          "annual": 1,
+          "monthly": 8
+        },
+        {
+          "palace": 6,
+          "trigram": "乾",
+          "direction": "西北",
+          "element": "金",
+          "yun": 1,
+          "shan": 9,
+          "xiang": 9,
+          "annual": 2,
+          "monthly": 9
+        },
+        {
+          "palace": 7,
+          "trigram": "兑",
+          "direction": "正西",
+          "element": "金",
+          "yun": 2,
+          "shan": 8,
+          "xiang": 1,
+          "annual": 3,
+          "monthly": 1
+        },
+        {
+          "palace": 8,
+          "trigram": "艮",
+          "direction": "东北",
+          "element": "土",
+          "yun": 3,
+          "shan": 7,
+          "xiang": 2,
+          "annual": 4,
+          "monthly": 2
+        },
+        {
+          "palace": 9,
+          "trigram": "离",
+          "direction": "正南",
+          "element": "火",
+          "yun": 4,
+          "shan": 6,
+          "xiang": 3,
+          "annual": 5,
+          "monthly": 3
+        }
+      ],
+      "pattern": "SHUANG_XING_DAO_SHAN",
+      "patternLabel": "双星到山",
+      "patternTraditional": "当运山星与向星同聚坐山，传统重内聚与靠山；向首宜保持通透，但不宜过度空旷。",
+      "flags": [
+        "SHUANG_XING_DAO_SHAN"
+      ],
+      "isJianXiang": false,
+      "tiGuaUsed": false,
+      "jianKind": "ZHENG",
+      "warnings": []
+    },
+    "patterns": {
+      "hits": [
+        {
+          "code": "SHAN_HE_SHI",
+          "name": "山星合十",
+          "palaces": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "target": "九宫逐宫（山星＋运星）",
+          "basis": "九宫每一宫的山星与运星相加为十。",
+          "source": {
+            "id": "XK_PATTERN_HE_SHI",
+            "title": "《沈氏玄空学》合十（山星、向星与运盘）",
+            "locus": "清·沈竹礽，民国刊本；本项目未逐条核对原书卷次",
+            "modern": "判定条件已与三套独立实现逐局对拍：@soul-atelier/xuankong v0.4.0（MIT）下卦 216 局、voidforall/fengshui.skill（MIT）下卦 216 局与替卦 216 局、Brhiza/mingyu（MIT）同一批 432 局的判定结果",
+            "lineageNote": "判定条件（九宫逐宫 山星＋运星＝10 或 向星＋运星＝10）与 @soul-atelier/xuankong、voidforall/fengshui.skill、Brhiza/mingyu 三套实现一致。",
+            "evidence": "computed"
+          },
+          "evidence": "computed",
+          "verification": "unverified"
+        },
+        {
+          "code": "DAN_GONG_FU_YIN_SHAN",
+          "name": "单宫伏吟（山星）",
+          "palaces": [
+            3
+          ],
+          "target": "震宫（山星 3）",
+          "basis": "山星在该宫等于元旦盘（洛书）本宫数；非全盘，只列数值相合之宫。",
+          "source": {
+            "id": "XK_PATTERN_FAN_FU_YIN",
+            "title": "《沈氏玄空学》反吟伏吟",
+            "locus": "清·沈竹礽，民国刊本；本项目未逐条核对原书卷次",
+            "modern": "判定条件已与三套独立实现逐局对拍：@soul-atelier/xuankong v0.4.0（MIT）下卦 216 局、voidforall/fengshui.skill（MIT）下卦 216 局与替卦 216 局、Brhiza/mingyu（MIT）同一批 432 局的判定结果",
+            "lineageNote": "判定条件（盘面逐宫等于元旦盘本宫数为伏吟、与本宫数相加为十为反吟；九宫全中为全盘，否则只列数值相合之宫）与 @soul-atelier/xuankong、Brhiza/mingyu 一致；voidforall/fengshui.skill 只报全盘，不报单宫。非全盘时单宫项在结构上必有一宫命中，属数值关系陈述，不是稀有格局。",
+            "evidence": "computed"
+          },
+          "evidence": "computed",
+          "verification": "unverified"
+        },
+        {
+          "code": "DAN_GONG_FAN_YIN_XIANG",
+          "name": "单宫反吟（向星）",
+          "palaces": [
+            8
+          ],
+          "target": "艮宫（向星 2）",
+          "basis": "向星在该宫与元旦盘（洛书）本宫数相加为十；非全盘，只列数值相合之宫。",
+          "source": {
+            "id": "XK_PATTERN_FAN_FU_YIN",
+            "title": "《沈氏玄空学》反吟伏吟",
+            "locus": "清·沈竹礽，民国刊本；本项目未逐条核对原书卷次",
+            "modern": "判定条件已与三套独立实现逐局对拍：@soul-atelier/xuankong v0.4.0（MIT）下卦 216 局、voidforall/fengshui.skill（MIT）下卦 216 局与替卦 216 局、Brhiza/mingyu（MIT）同一批 432 局的判定结果",
+            "lineageNote": "判定条件（盘面逐宫等于元旦盘本宫数为伏吟、与本宫数相加为十为反吟；九宫全中为全盘，否则只列数值相合之宫）与 @soul-atelier/xuankong、Brhiza/mingyu 一致；voidforall/fengshui.skill 只报全盘，不报单宫。非全盘时单宫项在结构上必有一宫命中，属数值关系陈述，不是稀有格局。",
+            "evidence": "computed"
+          },
+          "evidence": "computed",
+          "verification": "unverified"
+        },
+        {
+          "code": "CHENG_MEN_FU",
+          "name": "副城门",
+          "palaces": [
+            3
+          ],
+          "target": "震宫（正东）",
+          "basis": "向首巽的邻宫震宫：运盘星7入中，按该星本宫兑宫同元龙山酉的阴阳飞布后，该宫得9（旺星到位）。",
+          "caveat": "城门成立只表示盘面条件满足，须结合实地门路、水口与来去水核实；盘面条件本身不构成结论，本工具不判定城门是否已开或已用。",
+          "source": {
+            "id": "XK_PATTERN_CHENG_MEN",
+            "title": "《沈氏玄空学》城门诀（正／副城门，旺星到位）",
+            "locus": "清·沈竹礽，民国刊本；本项目未逐条核对原书卷次",
+            "modern": "判定条件已与两套独立实现逐局对拍：@soul-atelier/xuankong v0.4.0（MIT）与 Brhiza/mingyu（MIT），下卦 216 局与替卦 216 局共 432 局",
+            "lineageNote": "候选宫（向首宫左右邻宫）、正副（与向首洛书数差 5 者为正）与成立条件（该宫运盘星入中、按其本宫同元龙山阴阳飞布后该宫得当运数；运盘星为五黄时借当运本宫同元山定顺逆）与 @soul-atelier/xuankong、Brhiza/mingyu 一致；假城门（生气或向盘旺生水神）与换运升格仅 mingyu 单源，未实现。",
+            "evidence": "computed"
+          },
+          "evidence": "computed",
+          "verification": "unverified"
+        }
+      ],
+      "zhengLing": {
+        "available": true,
+        "zhengPalace": 9,
+        "lingPalace": 1,
+        "target": "正神 正南·离宫；零神 正北·坎宫",
+        "basis": "正神取当运数 9 所在洛书宫，零神取 1 所在洛书宫。",
+        "source": {
+          "id": "XK_PATTERN_ZHENG_LING",
+          "title": "《沈氏玄空学》正神零神方位",
+          "locus": "清·沈竹礽，民国刊本；本项目未逐条核对原书卷次",
+          "modern": "判定条件已与三套独立实现逐局对拍：@soul-atelier/xuankong v0.4.0（MIT）下卦 216 局、voidforall/fengshui.skill（MIT）下卦 216 局与替卦 216 局、Brhiza/mingyu（MIT）同一批 432 局的判定结果",
+          "lineageNote": "正神取当运数所在洛书宫、零神取（10 − 当运数）所在洛书宫，与 @soul-atelier/xuankong、Brhiza/mingyu 一致；照神三方口径不一，未实现；五运两源口径不一致且须按年份区分前后十年，标为未计算。",
+          "evidence": "computed"
+        },
+        "evidence": "computed",
+        "verification": "unverified"
+      },
+      "implemented": [
+        "父母三般卦",
+        "连珠三般卦",
+        "山星合十",
+        "向星合十",
+        "山向合十",
+        "伏吟（全盘／单宫，山星与向星分别判定）",
+        "反吟（全盘／单宫，山星与向星分别判定）",
+        "入囚（山星／向星）",
+        "城门（正／副，旺星到位）",
+        "正零神方位"
+      ],
+      "unimplemented": [
+        "假城门（生气或向盘旺生水神，单源）",
+        "城门换运升格（单源）",
+        "七星打劫",
+        "照神"
+      ]
+    },
+    "annual": {
+      "year": 2026,
+      "yearGanZhi": "丙午",
+      "centerStar": 1,
+      "chart": {
+        "centerStar": 1,
+        "palaces": [
+          {
+            "palace": 5,
+            "star": 1
+          },
+          {
+            "palace": 6,
+            "star": 2
+          },
+          {
+            "palace": 7,
+            "star": 3
+          },
+          {
+            "palace": 8,
+            "star": 4
+          },
+          {
+            "palace": 9,
+            "star": 5
+          },
+          {
+            "palace": 1,
+            "star": 6
+          },
+          {
+            "palace": 2,
+            "star": 7
+          },
+          {
+            "palace": 3,
+            "star": 8
+          },
+          {
+            "palace": 4,
+            "star": 9
+          }
+        ],
+        "byPalace": {
+          "1": 6,
+          "2": 7,
+          "3": 8,
+          "4": 9,
+          "5": 1,
+          "6": 2,
+          "7": 3,
+          "8": 4,
+          "9": 5
+        }
+      },
+      "taiSui": "午",
+      "suiPo": "子",
+      "sanShaMountains": [
+        "亥",
+        "子",
+        "丑"
+      ],
+      "sanShaDirection": "北（亥子丑）"
+    },
+    "monthly": {
+      "year": 2026,
+      "monthIndex": 1,
+      "monthGanZhi": "庚寅",
+      "centerStar": 8,
+      "chart": {
+        "centerStar": 8,
+        "palaces": [
+          {
+            "palace": 5,
+            "star": 8
+          },
+          {
+            "palace": 6,
+            "star": 9
+          },
+          {
+            "palace": 7,
+            "star": 1
+          },
+          {
+            "palace": 8,
+            "star": 2
+          },
+          {
+            "palace": 9,
+            "star": 3
+          },
+          {
+            "palace": 1,
+            "star": 4
+          },
+          {
+            "palace": 2,
+            "star": 5
+          },
+          {
+            "palace": 3,
+            "star": 6
+          },
+          {
+            "palace": 4,
+            "star": 7
+          }
+        ],
+        "byPalace": {
+          "1": 4,
+          "2": 5,
+          "3": 6,
+          "4": 7,
+          "5": 8,
+          "6": 9,
+          "7": 1,
+          "8": 2,
+          "9": 3
+        }
+      }
+    },
+    "period": 9
+  }
+}
