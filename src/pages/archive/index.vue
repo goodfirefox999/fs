@@ -63,8 +63,15 @@ function remove(id: string) {
     confirmColor: '#8E3B2F',
     success: (result) => {
       if (!result.confirm) return
-      archiveStore.remove(id)
-      uni.showToast({ title: '已删除', icon: 'none' })
+      try {
+        archiveStore.remove(id)
+        uni.showToast({ title: '已删除', icon: 'none' })
+      } catch (error) {
+        uni.showToast({
+          title: error instanceof Error ? error.message : '删除失败',
+          icon: 'none',
+        })
+      }
     },
   })
 }
@@ -83,7 +90,13 @@ function summary(facingDeg: number) {
           <text class="head-title serif">我的档案</text>
           <text class="head-sub">共 {{ archiveStore.archives.length }} 份，均保存在本机。</text>
         </view>
-        <button class="btn btn-primary btn-sm create" @click="create">新建</button>
+        <button
+          class="btn btn-primary btn-sm create"
+          :disabled="archiveStore.readOnly"
+          @click="create"
+        >
+          新建
+        </button>
       </view>
 
       <!-- 迁移失败的条目必须让用户看见：原始数据没丢（有失败项时不回写），但界面若只显示「少了 N 份」，
@@ -101,7 +114,7 @@ function summary(facingDeg: number) {
           :key="item.index"
           class="migrate-item"
         >
-          第 {{ item.index + 1 }} 份：{{ item.error }}
+          {{ item.index >= 0 ? `第 ${item.index + 1} 份：` : '' }}{{ item.error }}
         </text>
       </view>
 
@@ -151,7 +164,13 @@ function summary(facingDeg: number) {
           <view class="archive-actions">
             <button class="btn btn-ghost btn-sm" @click="openReport(item.id)">查看分析</button>
             <button class="btn btn-ghost btn-sm" @click="openZeri(item.id)">择日</button>
-            <button class="btn btn-ghost btn-sm danger-text" @click="remove(item.id)">删除</button>
+            <button
+              class="btn btn-ghost btn-sm danger-text"
+              :disabled="archiveStore.readOnly"
+              @click="remove(item.id)"
+            >
+              删除
+            </button>
           </view>
         </view>
       </view>

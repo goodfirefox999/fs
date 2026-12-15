@@ -281,7 +281,15 @@ function save(openWizard = false) {
   })
   draft.setSceneMode(mode.value)
   if (archiveId.value) {
-    archiveStore.update(archiveId.value, { reading: draft.toReading() })
+    try {
+      archiveStore.update(archiveId.value, { reading: draft.toReading() })
+    } catch (error) {
+      uni.showToast({
+        title: error instanceof Error ? error.message : '坐向保存失败',
+        icon: 'none',
+      })
+      return
+    }
   }
   if (openWizard) {
     uni.redirectTo({ url: `/pages/wizard/index?mode=${mode.value}` })

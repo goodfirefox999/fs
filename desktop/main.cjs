@@ -71,22 +71,6 @@ function exportTarget(raw, fallback, ext) {
   return target
 }
 
-/**
- * 档案解析失败时静默返回 [] 是数据事故：界面会显示「还没有档案」，
- * 用户随手保存一次就把唯一副本覆盖了。这里把原文件改名留档，并让渲染进程看到。
- * 改名失败（权限等）时返回 null，调用方转只读模式，绝不覆盖原文件。
- */
-function quarantineStore(file) {
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-  const backup = `${file}.corrupt-${stamp}.json`
-  try {
-    fs.renameSync(file, backup)
-    return backup
-  } catch {
-    return null
-  }
-}
-
 function windowStateFile() {
   return path.join(app.getPath('userData'), 'window-state.json')
 }
@@ -155,6 +139,14 @@ function trackWindowState(win) {
 }
 
 function registerIpc() {
+  /**
+   * 档案解析失败时静默返回 [] 是数据事故：界面会显示「还没有档案」，
+   * 用户随手保存一次就把唯一副本覆盖了。
+   *
+   * 与峦头图层同一纪律：原文件原地保留（不改名、不删除），本次会话转只读并明示，
+   * 任何保存都在主进程这一层直接拒绝；用户可先手工备份/修复原文件再重启。
+   */
+  let archivesReadOnly = false
   ipcMain.handle('archive:load', () => {
     const file = storeFile()
     let text
@@ -167,25 +159,23 @@ function registerIpc() {
     try {
       const parsed = JSON.parse(text)
       if (!Array.isArray(parsed)) throw new Error('档案文件不是数组')
+      archivesReadOnly = false
       return { archives: parsed }
     } catch (error) {
-      const backup = quarantineStore(file)
+      archivesReadOnly = true
       const detail = error instanceof Error ? error.message : String(error)
-      if (backup) {
-        return {
-          archives: [],
-          warning: `档案文件无法解析（${detail}），原文件已备份为 ${path.basename(backup)}；可从档案页导入备份恢复。`,
-        }
-      }
       return {
         archives: [],
         readOnly: true,
-        warning: `档案文件无法解析（${detail}），且备份失败。为避免覆盖唯一副本，本次会话禁止写入档案。`,
+        warning: `档案文件无法解析（${detail}），原文件已保留且本次会话禁止写入档案；请先备份或修复原文件后重启。`,
       }
     }
   })
 
   ipcMain.handle('archive:save', (_event, archives) => {
+    if (archivesReadOnly) {
+      throw new Error('档案文件无法解析，已进入只读保护；原文件保留，本次会话禁止写入')
+    }
     if (!Array.isArray(archives) || !archives.every((item) => item && typeof item === 'object')) {
       throw new Error('档案数据格式不正确')
     }

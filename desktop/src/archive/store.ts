@@ -58,9 +58,17 @@ async function readRaw(): Promise<RawLoad> {
   const desktop = bridge()
   if (desktop) return desktop.loadArchives()
   try {
-    return { archives: JSON.parse(localStorage.getItem(BROWSER_STORAGE_KEY) || '[]') }
-  } catch {
-    return { archives: [] }
+    const parsed = JSON.parse(localStorage.getItem(BROWSER_STORAGE_KEY) || '[]')
+    if (!Array.isArray(parsed)) throw new Error('本机档案不是数组')
+    return { archives: parsed }
+  } catch (error) {
+    // 浏览器预览解析失败不能静默返回空列表：紧接着一次保存就会把原数据覆盖掉。
+    // 原数据留在 localStorage 不动，本次会话转只读并明示（与档案迁移失败同一纪律）。
+    return {
+      archives: [],
+      readOnly: true,
+      warning: `本机档案无法解析（${error instanceof Error ? error.message : String(error)}），原数据已保留；本次会话禁止写入档案。`,
+    }
   }
 }
 
@@ -93,8 +101,17 @@ async function load(): Promise<void> {
     const result = migrateWorkbenchArchives(loaded.archives)
     archives.value = result.archives
     failures.value = result.failed
-    warning.value = loaded.warning ?? ''
-    readOnly.value = loaded.readOnly === true
+    // 迁移/校验失败（更高版本、非法口径、畸形字段）时，内存里只剩可读子集：
+    // 若继续允许写盘，下一次保存/自动保存会把读不出来的条目永久覆盖掉。
+    // 所以有失败项即转只读，原文件一字不动，由界面明示失败条目与原因。
+    const migrationFailed = result.failed.length > 0
+    readOnly.value = loaded.readOnly === true || migrationFailed
+    const migrationWarning = migrationFailed
+      ? `有 ${result.failed.length} 份档案无法读取（${result.failed
+          .map((item) => `第 ${item.index + 1} 份：${item.error}`)
+          .join('；')}）。原文件已保留未改写；为避免覆盖原文件，本次会话禁止写入档案。`
+      : ''
+    warning.value = [loaded.warning, migrationWarning].filter(Boolean).join(' ')
     // 迁移补全过（例如旧档案缺 hash）才回写；有失败项或只读时不回写，避免覆盖原始数据
     if (
       !readOnly.value &&
