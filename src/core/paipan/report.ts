@@ -10,7 +10,7 @@ import { resolveFenJin } from '../constants/fenjin120'
 import { analyzeBaZhai } from '../engines/bazhai'
 import { annualInfo } from '../engines/feixing'
 import { analyzeYinMatch } from '../engines/xianming'
-import { buildXuanKong, periodFromYear, type WuHuangPolicy } from '../engines/xuankong'
+import { buildXuanKong, periodForEvent, periodSourceNote, type WuHuangPolicy } from '../engines/xuankong'
 import { adaptBaZhai, adaptFeiXing, adaptXianMing, adaptXuanKong } from './adapters'
 import type { PaipanReport, PaipanSchoolResult } from './types'
 
@@ -19,6 +19,11 @@ export interface PaipanInput {
   sittingDeg: number
   /** 用事年份，决定元运与年星 */
   year: number
+  /**
+   * 用事日期（YYYY-MM-DD，可选）：落在用事年内时元运按它的立春归属年取，
+   * 否则按年号取。缺省＝只有年号。
+   */
+  asOfDate?: string | null
   members?: Array<{ relation: string; birth: BirthInfo }>
   deceased?: Array<{ label: string; birth: BirthInfo }>
   wuHuangPolicy?: WuHuangPolicy
@@ -43,7 +48,7 @@ export function buildPaipanReport(input: PaipanInput): PaipanReport {
     adaptBaZhai(analyzeBaZhai(input.members ?? [], input.mountShan)),
     adaptXuanKong(
       buildXuanKong({
-        period: periodFromYear(input.year),
+        period: periodForEvent(input.year, input.asOfDate),
         sittingDeg: input.sittingDeg,
         wuHuangPolicy: input.wuHuangPolicy,
       }),
@@ -64,6 +69,7 @@ export function buildPaipanReport(input: PaipanInput): PaipanReport {
     notes: [
       '四派回答的不是同一个问题：八宅问命宅配合、玄空问元运山向、紫白只出流年方位、仙命问亡命与分金。',
       '本页并列展示各派原始倾向，不做跨派合并，也不给统一吉凶结论。',
+      periodSourceNote(input.year, input.asOfDate),
       '所有条目均为传统规则整理，需实地勘测与专业复核；不替代结构安全、消防与规划判断。',
     ],
     needsHumanReview: schools.some((school) => school.needsHumanReview),

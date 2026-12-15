@@ -145,13 +145,26 @@ function buildPillar(ganZhi: string): Pillar {
   }
 }
 
-/** 由日期（可选时支）构造历法事实。 */
-export function buildFacts(date: string, hourBranch: string | null = null): DayFacts {
+/**
+ * 由日期（可选时支）构造历法事实。
+ *
+ * `hourStemDate` 是时干来源日：夜子时单列口径下时柱按次日日干起，其余情况缺省＝`date`。
+ * 缺省时行为与此前逐字节相同。
+ */
+export function buildFacts(
+  date: string,
+  hourBranch: string | null = null,
+  hourStemDate?: string,
+): DayFacts {
   const solar = solarOf(date)
   const lunar = solar.getLunar()
   const shensha = analyzeDay(date)
   const dayGanZhi = lunar.getDayInGanZhi()
-  const hourGanZhi = hourBranch ? hourPillarOf(dayGanZhi[0], hourBranch) : null
+  const hourStem =
+    hourStemDate && hourStemDate !== date
+      ? solarOf(hourStemDate).getLunar().getDayInGanZhi()[0]
+      : dayGanZhi[0]
+  const hourGanZhi = hourBranch ? hourPillarOf(hourStem, hourBranch) : null
   const term = lunar.getJieQi()
   // 月柱必须与 monthBranchForDate 的「交节当日即换月」同口径。
   // lunar 的 getMonthInGanZhiExact() 按交节**时刻**切换，与本项目口径在每个交节日都不同
@@ -357,6 +370,27 @@ const BRANCH_TRUE_SOLAR_START: Record<string, number> = {
 
 const MINUTES_PER_DAY = 24 * 60
 const SHIFT_LABEL: Record<number, string> = { [-1]: '前一日 ', 0: '', 1: '次日 ' }
+
+/** 分钟数（自当日 00:00 起，可为负或超过一日）→ 当日内的分钟数。 */
+function minutesInDay(minutes: number): number {
+  return ((minutes % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY
+}
+
+/**
+ * 钟表或真太阳时的分钟数 → 时支。子时跨午夜：23:00–01:00 都算子时。
+ *
+ * 与 `BRANCH_TRUE_SOLAR_START` 同一张起点的逆运算，时辰划分只此一处。
+ */
+export function branchOfClockMinutes(minutes: number): string {
+  const inDay = minutesInDay(minutes)
+  if (inDay >= 23 * 60 || inDay < 60) return '子'
+  return ZHI[Math.floor((inDay - 60) / 120) + 1]
+}
+
+/** 是否晚子时（23:00–24:00）：子时的后半段；早子时（00:00–01:00）不算。 */
+export function isLateZiMinutes(minutes: number): boolean {
+  return minutesInDay(minutes) >= 23 * 60
+}
 
 function clockOf(minutes: number): { clock: string; shift: -1 | 0 | 1 } {
   const rounded = Math.round(minutes)

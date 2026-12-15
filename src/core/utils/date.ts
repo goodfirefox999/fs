@@ -184,12 +184,20 @@ export function zhiXingForDate(value: string): string {
   return ZHI_XING_ORDER[((offset % 12) + 12) % 12]
 }
 
+/**
+ * 立春当日换年：返回该日所处的「立春归属年」公历年号。
+ *
+ * 年柱（`yearGanZhiForDate`）与玄空元运都从这里取年份，两者同源：
+ * 2024-02-03 属 2023 年（八运），2024-02-04 立春当日属 2024 年（九运）。
+ */
+export function liChunYearOfDate(value: string): number {
+  const { year } = parseYmd(value)
+  return compareYmd(value, liChunOfYear(year)) >= 0 ? year : year - 1
+}
+
 /** 立春当日换年，返回该日所处年干支 */
 export function yearGanZhiForDate(value: string): string {
-  const { year } = parseYmd(value)
-  const liChun = liChunOfYear(year)
-  if (compareYmd(value, liChun) >= 0) return ganZhiOfYear(year)
-  return ganZhiOfYear(year - 1)
+  return ganZhiOfYear(liChunYearOfDate(value))
 }
 
 /** 季节序：0 春 1 夏 2 秋 3 冬（按月支三合局） */

@@ -22,7 +22,7 @@ import {
   monthlyForDate,
 } from './feixing'
 import { analyzeYinMatch } from './xianming'
-import { buildXuanKong, periodFromYear } from './xuankong'
+import { buildXuanKong, periodForEvent } from './xuankong'
 import { detectXuanKongPatterns } from './xuankongPatterns'
 import { buildZeRi } from './zeri'
 
@@ -148,13 +148,14 @@ function annualWarnings(archive: Archive, report: Report): ReportWarning[] {
 
 export function buildReport(archive: Archive, options: ReportOptions = {}): Report {
   const { sittingDeg, sitting, facing } = sittingFacingOf(archive)
-  const period = periodFromYear(archive.eventYear)
-  const chart = buildXuanKong({ period, sittingDeg })
-  const annual = annualInfo(archive.eventYear)
   // 月盘与择日预览的起点都以档案自己的锚点 `asOfDate` 为准，不读「打开报告的那一天」：
   // 否则同一份档案隔天打开结论会变，而 inputHash 没变，归因层只能判「不稳定」。
   // 旧档案未经迁移没有锚点时才退回系统时间（正常流程读盘即迁移，走不到这里）。
   const anchor = archive.asOfDate ?? todayYmd()
+  // 元运跟立春口径：锚点落在用事年内时按锚点日的立春归属年取，否则按用事年号。
+  const period = periodForEvent(archive.eventYear, anchor)
+  const chart = buildXuanKong({ period, sittingDeg })
+  const annual = annualInfo(archive.eventYear)
   // 档案只存 eventYear。锚点与事件不同年时，把锚点年的月盘叠到另一年的年盘上
   // 会得到两张互不匹配的盘，此时不提供月盘（页面显示为「—」）。
   const anchorYear = Number(anchor.slice(0, 4))

@@ -2,7 +2,8 @@
 import { computed, reactive, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import type { Gender, SceneMode } from '@/core/types'
-import { periodFromYear } from '@/core/engines/xuankong'
+import { periodForEvent } from '@/core/engines/xuankong'
+import { todayYmd } from '@/core/utils/date'
 import { resolveFenJin } from '@/core/constants/fenjin120'
 import { normalizeDeg, SHAN_NAMES } from '@/core/constants/shan24'
 import { useArchiveStore } from '@/stores/archive'
@@ -85,7 +86,8 @@ const sideOptions = [
 ] as const
 
 const pair = computed(() => sittingFacingText(draft.compass.facingDeg))
-const period = computed(() => periodFromYear(eventYear.value))
+/** 预览与建档后的取值同源：锚点就是建档当天，落在用事年内时按立春归属年取元运。 */
+const period = computed(() => periodForEvent(eventYear.value, todayYmd()))
 const fenJin = computed(() =>
   mode.value === 'YIN'
     ? resolveFenJin(normalizeDeg(draft.compass.facingDeg + 180))

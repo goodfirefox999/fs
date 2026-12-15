@@ -2,7 +2,15 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { SHAN_24_LIST, branchOfMountain, getMountain, resolveMountain } from '@core/constants/shan24'
 import { ZHI } from '@core/constants/nayin60'
-import { parseLongitude } from '@core/zeri/facts'
+import { branchOfClockMinutes, parseLongitude } from '@core/zeri/facts'
+import {
+  LATE_ZI_LABELS,
+  LATE_ZI_MODES,
+  TRUE_SOLAR_LABELS,
+  TRUE_SOLAR_MODES,
+  kouJingLine,
+  parseHourClock,
+} from '@core/zeri/koujing'
 import type { ZeRiCategory } from '@core/types'
 import type { WorkbenchState } from '../workbench'
 
@@ -20,6 +28,31 @@ const CATEGORIES: Array<{ value: ZeRiCategory; label: string; hint: string }> = 
 
 const mountains = SHAN_24_LIST.map((item) => item.name)
 const hourBranches = ['', ...ZHI]
+const LATE_ZI_OPTIONS = LATE_ZI_MODES.map((value) => ({ value, label: LATE_ZI_LABELS[value] }))
+const TRUE_SOLAR_OPTIONS = TRUE_SOLAR_MODES.map((value) => ({
+  value,
+  label: TRUE_SOLAR_LABELS[value],
+}))
+
+/** 填了钟表时刻后的时支：与核心层同一处时辰划分，不另写一套。 */
+const clockBranch = computed(() => {
+  if (!props.state.hourClock) return ''
+  try {
+    return branchOfClockMinutes(parseHourClock(props.state.hourClock))
+  } catch {
+    return ''
+  }
+})
+
+/** 当前口径一行：与小程序择日页、报告页、导出同源同文案。 */
+const kouJing = computed(() =>
+  kouJingLine({
+    lateZiMode: props.state.lateZiMode,
+    trueSolarMode: props.state.trueSolarMode,
+    hourClock: props.state.hourClock || null,
+    longitudeDeg: props.state.longitudeDeg,
+  }),
+)
 
 const sitting = computed(() => getMountain(props.state.mountShan))
 const sittingBranch = computed(() => branchOfMountain(props.state.mountShan))
@@ -195,8 +228,40 @@ function commitLongitude() {
       </div>
       <div class="field" style="margin-top: 10px">
         <label class="field-label" for="hour">日课时支（定出后才判调候、日破、时破）</label>
-        <select id="hour" v-model="state.hourBranch" class="select">
+        <select
+          id="hour"
+          v-model="state.hourBranch"
+          class="select"
+          :disabled="Boolean(state.hourClock)"
+          @change="emit('scan')"
+        >
           <option v-for="item in hourBranches" :key="item" :value="item">{{ item ? `${item}时` : '不指定' }}</option>
+        </select>
+      </div>
+      <div class="field" style="margin-top: 10px">
+        <label class="field-label" for="clock">日课钟表时刻（可选；填了按时辰推算时支）</label>
+        <input
+          id="clock"
+          v-model="state.hourClock"
+          class="input"
+          type="time"
+          @change="emit('scan')"
+        />
+        <p class="tip">
+          留空＝未提供：时支沿用上面的下拉选择，晚子时与真太阳时两个口径都不生效。
+          <template v-if="clockBranch">当前钟表时刻落在{{ clockBranch }}时，时支下拉已锁定。</template>
+        </p>
+      </div>
+      <div class="field" style="margin-top: 10px">
+        <label class="field-label" for="latezi">晚子时（23:00–24:00）归属口径</label>
+        <select id="latezi" v-model="state.lateZiMode" class="select" @change="emit('scan')">
+          <option v-for="item in LATE_ZI_OPTIONS" :key="item.value" :value="item.value">{{ item.label }}</option>
+        </select>
+      </div>
+      <div class="field" style="margin-top: 10px">
+        <label class="field-label" for="truesolar">真太阳时是否参与日柱 / 时柱</label>
+        <select id="truesolar" v-model="state.trueSolarMode" class="select" @change="emit('scan')">
+          <option v-for="item in TRUE_SOLAR_OPTIONS" :key="item.value" :value="item.value">{{ item.label }}</option>
         </select>
       </div>
       <div class="field" style="margin-top: 10px">
@@ -216,6 +281,7 @@ function commitLongitude() {
           示例：成都 104.1、乌鲁木齐 87.6、北京 116.4。
         </p>
       </div>
+      <p class="tip koujing">{{ kouJing }}</p>
     </section>
 
     <section class="card">
@@ -387,6 +453,14 @@ function commitLongitude() {
 
 .tip.error {
   color: var(--clay);
+}
+
+.tip.koujing {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink-2);
 }
 
 .switch-list {

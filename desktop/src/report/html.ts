@@ -22,6 +22,8 @@ export interface ReportMeta {
   inputHash?: string
   /** 扫描窗口说明，例如「2026-11-01 起 90 天」 */
   windowNote?: string
+  /** 当前口径一行（三端同源同文案，由 `kouJingLine` 给出） */
+  kouJing?: string
   /** 与上次保存档案的归因（可选；无档案时不渲染该节） */
   attribution?: { kind: string; narrative: string } | null
 }
@@ -125,6 +127,12 @@ export function renderReportHtml(evaluation: DayEvaluation, meta: ReportMeta): s
       <tr><th>用事</th><td>${escapeHtml(meta.taskLabel)}</td></tr>
       <tr><th>坐向</th><td>${escapeHtml(meta.mountShan)}山 · 线度 ${escapeHtml(meta.sittingDeg)}°（真北）</td></tr>
       <tr><th>日期</th><td>${escapeHtml(evaluation.date)}（${escapeHtml(facts.weekDay)} · ${escapeHtml(facts.lunarText)}）</td></tr>
+      ${
+        facts.date !== evaluation.date
+          ? `<tr><th>日课取日</th><td>按当前口径取 ${escapeHtml(facts.date)} 的日柱与日级事实（候选日 ${escapeHtml(evaluation.date)}）</td></tr>`
+          : ''
+      }
+      ${meta.kouJing ? `<tr><th>当前口径</th><td>${escapeHtml(meta.kouJing)}</td></tr>` : ''}
       ${pillarRows}
       <tr><th>建除 / 值神</th><td>${escapeHtml(facts.zhiXing)}日 · ${escapeHtml(facts.tianShen)}（${escapeHtml(facts.tianShenType)}${escapeHtml(facts.tianShenLuck)}）</td></tr>
       <tr><th>二十八宿</th><td>${escapeHtml(facts.xiu)}（${escapeHtml(facts.xiuLuck)}）</td></tr>

@@ -70,6 +70,9 @@ export function buildZeRi(query: ZeRiQuery): ZeRiResult {
       subjects: query.familyBirths,
       deceased: query.deceasedBirths ?? [],
       hourBranch: query.hourBranch ?? null,
+      hourClock: query.hourClock ?? null,
+      lateZiMode: query.lateZiMode,
+      trueSolarMode: query.trueSolarMode,
       sanShaPolicy: query.sanShaMode ?? 'year_month',
       chongSangPolicy: query.chongSangMode ?? 'reject',
       jinShenPolicy: query.jinShenMode ?? 'reject',
@@ -165,6 +168,16 @@ export function buildZeRi(query: ZeRiQuery): ZeRiResult {
 
     const warnings: string[] = []
     const reasons: string[] = [`宜项含${matchedYi.join('、')}`]
+    // 口径改变了「日课取哪一天」时逐日写明，避免候选日与日柱对不上时被当成缺陷。
+    const course = evaluation.course
+    if (course.factsDate !== date) {
+      warnings.push(
+        `按当前口径，本日日课取 ${course.factsDate} 的日柱与日级事实（候选日 ${date}）`,
+      )
+    }
+    if (course.hourStemDate !== course.factsDate) {
+      warnings.push('夜子时单列：日柱取当日，时柱按次日日干起')
+    }
     if (huangDao) reasons.push(`黄道日（${facts.tianShen}）`)
     if (mountBranch) reasons.push(`不冲坐山${mountMeta.name}`)
     if (yiMatched) {
@@ -265,7 +278,7 @@ export function buildZeRi(query: ZeRiQuery): ZeRiResult {
       '默认在兴工与阴宅用事中硬排年家、月家占山，日家、时家与相犯两条列为提示；' +
       '金神七煞限修造与入宅；受死按《协纪辨方书》卷六「龙虎、罪至、受死三辰并仍旧历从删」恒列为提示，不随开关升级为排除。' +
       '四废、往亡、十恶大败、大败、杨公忌按「民俗神煞」开关处理（杨公忌官书未列明文，默认按通书排除属显式声明的偏离），重丧另有开关，降级后仍原样列出。',
-    '月支与太岁按交节当日、立春当日切换；玄空大卦元运按用事年份的立春归属。',
+    '月支与太岁按交节当日、立春当日切换；玄空大卦元运按日课日期的立春归属年取。',
     query.category === 'YANG_RUZHAI'
       ? (query.includesConstruction
           ? '本次入宅勾选了「伴随动土、修造或安门」，已按兴工类恢复年家与月家三煞占山硬排除。'

@@ -17,6 +17,8 @@ import { buildChain, type ChainStage, type ReportTab } from '@/core/engines/chai
 import { ANNUAL_COVERED_NOTE, annualRowsOf } from '@/core/engines/annualStars'
 import { BAZHAI_TABLE_HINT, buildBaZhaiTable } from '@/core/engines/bazhaiTable'
 import { ANALYSIS_NOTES } from '@/core/engines/analysisNotes'
+import { periodSourceNote } from '@/core/engines/xuankong'
+import { kouJingLine } from '@/core/zeri/koujing'
 import { explainLinesOf } from '@/core/engines/explain'
 import { patternScopeOf, partitionPatternHits } from '@/core/engines/xuankongPatterns'
 import {
@@ -115,6 +117,18 @@ const jianKindLabel = computed(() => {
 })
 const currentStage = computed(() =>
   chain.value?.stages.find((item) => item.tab === activeTab.value) ?? null,
+)
+
+/**
+ * 当前口径一行：与择日页、桌面排盘与导出同源同文案。
+ * 报告页的择日预览走 `zeriQueryForArchive`，两个口径开关都取现行默认值。
+ */
+const kouJing = computed(() =>
+  kouJingLine({ longitudeDeg: appStore.settings.longitudeDeg }),
+)
+/** 元运来源：起运年份从哪来必须写清，不让读者猜。 */
+const periodNote = computed(() =>
+  archive.value ? periodSourceNote(archive.value.eventYear, archive.value.asOfDate ?? null) : '',
 )
 
 const propertyLabels: Record<string, string> = {
@@ -311,6 +325,11 @@ function verificationLabel(status: VerificationStatus) {
           <text class="report-sub">
             {{ archive.eventYear }} 年 · {{ report.annual.yearGanZhi }} · {{ patternName }}
           </text>
+        </view>
+
+        <view class="koujing-card">
+          <text class="koujing-text">{{ kouJing }}</text>
+          <text class="koujing-text">{{ periodNote }}</text>
         </view>
 
         <scroll-view class="tabs" scroll-x :show-scrollbar="false">
@@ -1126,6 +1145,21 @@ function verificationLabel(status: VerificationStatus) {
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow-card);
+}
+
+.koujing-card {
+  margin: 0 0 20rpx;
+  padding: 16rpx 20rpx;
+  border: 1rpx solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.koujing-text {
+  display: block;
+  color: var(--ink-3);
+  font-size: 21rpx;
+  line-height: 1.65;
 }
 
 .report-head {

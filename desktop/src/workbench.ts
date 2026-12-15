@@ -1,5 +1,13 @@
 import { reactive } from 'vue'
-import type { BirthInfo, Gender, SanShaLevel, ZeRiCategory, ZeRiQuery } from '@core/types'
+import type {
+  BirthInfo,
+  Gender,
+  LateZiMode,
+  SanShaLevel,
+  TrueSolarMode,
+  ZeRiCategory,
+  ZeRiQuery,
+} from '@core/types'
 import type { DayEvaluationInput } from '@core/zeri/evaluate'
 
 export interface DayCell {
@@ -42,6 +50,15 @@ export interface WorkbenchState {
   yaoOrder: 'ASC' | 'DESC'
   /** 经度（东经，度）；null＝未提供，天星按 120°、吉时不换算钟表时间 */
   longitudeDeg: number | null
+  /**
+   * 日课钟表时刻（HH:mm）；空串＝未提供。
+   * 填了之后时支以钟表时刻推得，`hourBranch` 不再参与；留空时两个口径开关都不生效。
+   */
+  hourClock: string
+  /** 晚子时归属口径；默认归当日（现行） */
+  lateZiMode: LateZiMode
+  /** 真太阳时是否参与日/时柱；默认不按（现行） */
+  trueSolarMode: TrueSolarMode
 }
 
 function today(): string {
@@ -70,6 +87,9 @@ export function createState(): WorkbenchState {
     avoidXiuXiong: false,
     yaoOrder: 'ASC',
     longitudeDeg: null,
+    hourClock: '',
+    lateZiMode: 'SAME_DAY',
+    trueSolarMode: 'OFF',
   })
 }
 
@@ -114,6 +134,9 @@ export function toQuery(state: WorkbenchState): ZeRiQuery {
     avoidXiuXiong: state.avoidXiuXiong,
     yaoOrder: state.yaoOrder,
     longitudeDeg: state.longitudeDeg,
+    hourClock: state.hourClock || null,
+    lateZiMode: state.lateZiMode,
+    trueSolarMode: state.trueSolarMode,
   }
 }
 
@@ -137,5 +160,8 @@ export function toEvaluationInput(
     folkPolicy: state.folkMode,
     yaoOrder: state.yaoOrder,
     longitudeDeg: state.longitudeDeg,
+    hourClock: state.hourClock || null,
+    lateZiMode: state.lateZiMode,
+    trueSolarMode: state.trueSolarMode,
   }
 }

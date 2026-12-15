@@ -69,14 +69,14 @@ function v1Archive() {
 }
 
 describe('档案 v2 迁移', () => {
-  it('当前版本号已升到 2', () => {
-    expect(WORKBENCH_SCHEMA_VERSION).toBe(2)
+  it('当前版本号已升到 3', () => {
+    expect(WORKBENCH_SCHEMA_VERSION).toBe(3)
   })
 
   it('v1 档案加载后哈希不变且 lastEvaluation 保留', () => {
     const raw = v1Archive()
     const migrated = migrateWorkbenchArchive(raw)
-    expect(migrated.schemaVersion).toBe(2)
+    expect(migrated.schemaVersion).toBe(3)
     expect(migrated.state.longitudeDeg).toBeNull()
     // 留空不进 payload → 哈希与 v1 逐字节相同
     expect(migrated.inputHash).toBe(raw.inputHash)
@@ -93,14 +93,17 @@ describe('档案 v2 迁移', () => {
   })
 
   it('更高版本被拒绝（版本闸门报错路径）', () => {
-    const raw = { ...v1Archive(), schemaVersion: 3 }
+    const raw = { ...v1Archive(), schemaVersion: 4 }
     expect(() => migrateWorkbenchArchive(raw)).toThrow(/更高版本/)
   })
 
-  it('当前版本 2 的档案正常加载', () => {
+  it('v2 档案（含经度）正常加载并补口径默认值', () => {
     const raw = { ...v1Archive(), schemaVersion: 2, state: { ...v1State(), longitudeDeg: 104.1 } }
     const migrated = migrateWorkbenchArchive(raw)
     expect(migrated.state.longitudeDeg).toBe(104.1)
+    expect(migrated.state.hourClock).toBe('')
+    expect(migrated.state.lateZiMode).toBe('SAME_DAY')
+    expect(migrated.state.trueSolarMode).toBe('OFF')
   })
 
   it('越界经度在归一化时报错，不截断', () => {

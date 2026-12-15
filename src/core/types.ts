@@ -374,6 +374,26 @@ export type ZeRiCategory =
  */
 export type SanShaLevel = 'year' | 'year_month' | 'all'
 
+/**
+ * 晚子时（23:00–24:00）归属口径。默认 `SAME_DAY`（归当日）＝现行行为。
+ * - `SAME_DAY`：日柱取当日，时柱按当日日干起；
+ * - `NEXT_DAY`：日课整体按次日论（日柱、月年柱与日级事实都取次日）；
+ * - `NIGHT_ZI`：夜子时单列，日柱取当日，时柱按次日日干起。
+ *
+ * 只在日课落在晚子时（时支为子且时刻 ≥ 23:00）时才有区别；判定规则本身不变，只换输入。
+ */
+export type LateZiMode = 'SAME_DAY' | 'NEXT_DAY' | 'NIGHT_ZI'
+
+/**
+ * 真太阳时是否参与日柱 / 时柱判定。默认 `OFF`（不按真太阳时）＝现行行为。
+ * - `OFF`：日柱、时柱都按钟表时间；
+ * - `DAY_AND_HOUR`：日柱与时柱都按真太阳时（跨日时日柱随之换日）；
+ * - `HOUR_ONLY`：日柱按钟表日期，时柱按真太阳时。
+ *
+ * 经度或日课钟表时刻留空时该口径不生效，界面与导出必须明示，不得静默按 120°E 冒充。
+ */
+export type TrueSolarMode = 'OFF' | 'DAY_AND_HOUR' | 'HOUR_ONLY'
+
 export interface ZeRiQuery {
   startDate: string
   daysCount: number
@@ -396,6 +416,15 @@ export interface ZeRiQuery {
   includesConstruction?: boolean
   /** 日课时支 */
   hourBranch?: string | null
+  /**
+   * 日课钟表时刻（HH:mm，北京时间）。留空＝未提供：晚子时与真太阳时两个口径都无法判定，
+   * 界面必须明示「未生效」。填了之后时支以钟表时刻推得，`hourBranch` 不再参与。
+   */
+  hourClock?: string | null
+  /** 晚子时归属口径；缺省 `SAME_DAY`（归当日，现行） */
+  lateZiMode?: LateZiMode
+  /** 真太阳时是否参与日/时柱；缺省 `OFF`（不按真太阳时，现行） */
+  trueSolarMode?: TrueSolarMode
   /** 只保留黄道日 */
   onlyHuangDao?: boolean
   /** 排除二十八宿判凶之日 */

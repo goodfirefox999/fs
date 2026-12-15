@@ -13,6 +13,7 @@ import {
   DEGREES_PER_HEXAGRAM,
 } from '../tables/dagua64'
 import { normalizeDeg } from '../../constants/shan24'
+import { liChunYearOfDate } from '../../utils/date'
 import { packResult, subRule } from './common'
 import type { DayFacts, ZeriContext } from '../facts'
 import type { SchoolResult } from '../types'
@@ -31,8 +32,10 @@ export function hexagramsCovering(deg: number): number[] {
   return Array.from(new Set(list))
 }
 
-export function evaluateXuanKongDaGua(_facts: DayFacts, ctx: ZeriContext): SchoolResult {
-  const current = yunOfYear(ctx.eventYear)
+export function evaluateXuanKongDaGua(facts: DayFacts, ctx: ZeriContext): SchoolResult {
+  // 元运跟立春口径、与年柱同源：日课日期在立春前就取上一年的运。
+  const yunYear = liChunYearOfDate(facts.date)
+  const current = yunOfYear(yunYear)
   const sitting = hexagramAt(ctx.sittingDeg, ctx.yaoOrder)
   const sittingYun = guaYun(sitting.hexagram)
   const facing = hexagramAt(normalizeDeg(ctx.sittingDeg + 180), ctx.yaoOrder)
@@ -61,7 +64,7 @@ export function evaluateXuanKongDaGua(_facts: DayFacts, ctx: ZeriContext): Schoo
           scoreDelta: sittingYun.yun === current.yun ? 2 : -1,
           reasons: [
             `坐山${ctx.mountShan}线度${ctx.sittingDeg.toFixed(2)}°落${sitting.hexagram.name}卦（${sitting.lineName}，${ctx.yaoOrder === 'ASC' ? '顺排' : '逆排'}口径），该卦卦运为${sittingYun.yun}运`,
-            `${ctx.eventYear}年属${current.yun <= 4 ? '上元' : '下元'}第${current.yun}运（${current.startYear}–${current.endYear}年，${current.years}年）`,
+            `${facts.date} 按立春归属 ${yunYear} 年，属${current.yun <= 4 ? '上元' : '下元'}第${current.yun}运（${current.startYear}–${current.endYear}年，${current.years}年）`,
             '元运按阳爻 9 年、阴爻 6 年推算，未采用每运 20 年的洛书简化模型',
             '无五运系因洛书配卦数的 5 居中宫无卦；另有五运单列或寄四运之说，元运起止年不同，不可与本表互换',
           ],

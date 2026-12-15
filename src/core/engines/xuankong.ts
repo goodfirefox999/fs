@@ -14,6 +14,7 @@ import {
   type MountainMeta,
 } from '../constants/shan24'
 import { flyNinePalaces } from './feixing'
+import { liChunYearOfDate } from '../utils/date'
 
 export type WuHuangPolicy = 'BEN_SHAN' | 'JI_KUN'
 
@@ -30,9 +31,43 @@ export interface FlightResolution {
   substituted: boolean
 }
 
+/**
+ * 按公历年号取元运（每运 20 年的洛书九运）。
+ *
+ * 只在**没有日期**的场合使用（用事年份是一个年号时）。有日期的场合一律走
+ * `periodForDate`，否则立春前后的日期会拿到下一运的盘。
+ */
 export function periodFromYear(year: number): number {
   const period = Math.floor((year - 1864) / 20) + 1
   return Math.min(9, Math.max(1, period))
+}
+
+/**
+ * 按日期取元运：年份走立春口径，与年柱（`yearGanZhiForDate`）同源。
+ *
+ * 2024-02-03（立春前）→ 八运；2024-02-04（立春当日）→ 九运。
+ */
+export function periodForDate(date: string): number {
+  return periodFromYear(liChunYearOfDate(date))
+}
+
+/**
+ * 用事年 + 用事日期（可选）→ 元运。
+ *
+ * 有「用事年内的具体日期」时按该日期的立春归属年取；只有年号时按年号取——
+ * 后者与该处的年柱同源（年盘本来就按用事年号排），不拿别年的日期冒充。
+ */
+export function periodForEvent(eventYear: number, eventDate?: string | null): number {
+  if (eventDate && Number(eventDate.slice(0, 4)) === eventYear) return periodForDate(eventDate)
+  return periodFromYear(eventYear)
+}
+
+/** 元运来源说明：排盘与报告必须写清起运年份从哪来，不让用户猜。 */
+export function periodSourceNote(eventYear: number, eventDate?: string | null): string {
+  if (eventDate && Number(eventDate.slice(0, 4)) === eventYear) {
+    return `玄空元运：按用事日期 ${eventDate} 的立春归属年（${liChunYearOfDate(eventDate)} 年）取，为 ${periodForDate(eventDate)} 运。`
+  }
+  return `玄空元运：用事年份 ${eventYear} 未提供该年内的具体日期，按年号取，为 ${periodFromYear(eventYear)} 运，未做立春归属。`
 }
 
 export function findMountainByGongAndYuan(gong: PalaceId, yuan: MountainMeta['yuan']): MountainMeta {

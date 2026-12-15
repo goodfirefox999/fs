@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { onLoad, onUnload } from '@dcloudio/uni-app'
-import type { ZeRiCategory, ZeRiItem, ZeRiResult } from '@/core/types'
+import type { LateZiMode, TrueSolarMode, ZeRiCategory, ZeRiItem, ZeRiResult } from '@/core/types'
 import { BEHAVIOR_LABELS } from '@/core/constants/xieji'
 import { ZHI } from '@/core/constants/nayin60'
 import { buildZeRi, mergeZeRiResults, schoolTendencyLabel } from '@/core/engines/zeri'
@@ -14,7 +14,15 @@ import {
 } from '@/core/engines/explain'
 import type { SchoolResult } from '@/core/zeri/types'
 import { zeriCategoryOf, zeriQueryForArchive } from '@/core/engines/report'
-import { luckyHourText, parseLongitude } from '@/core/zeri/facts'
+import { branchOfClockMinutes, luckyHourText, parseLongitude } from '@/core/zeri/facts'
+import {
+  LATE_ZI_SHORT_LABELS,
+  LATE_ZI_MODES,
+  TRUE_SOLAR_MODES,
+  TRUE_SOLAR_SHORT_LABELS,
+  kouJingLine,
+  parseHourClock,
+} from '@/core/zeri/koujing'
 import { addDays, todayYmd } from '@/core/utils/date'
 import { useArchiveStore } from '@/stores/archive'
 import { useAppStore } from '@/stores/app'
@@ -50,6 +58,12 @@ const showAllRejections = ref(false)
 const showAllExcluded = ref(false)
 const notesOpen = ref(false)
 const hourBranch = ref('')
+/** 日课钟表时刻（HH:mm）；空串＝未提供，两个口径开关都不生效 */
+const hourClock = ref('')
+/** 晚子时归属口径；默认归当日（现行） */
+const lateZiMode = ref<LateZiMode>('SAME_DAY')
+/** 真太阳时是否参与日/时柱；默认不按（现行） */
+const trueSolarMode = ref<TrueSolarMode>('OFF')
 const sanShaMode = ref<'year' | 'year_month' | 'all'>('year_month')
 const chongSangMode = ref<'reject' | 'warn'>('reject')
 const includeConstruction = ref(false)
@@ -77,6 +91,29 @@ const sanShaOptions = [
 const hourOptions = [{ value: '', label: '不限时辰' }].concat(
   ZHI.map((item) => ({ value: item, label: `${item}时` }))
 )
+const lateZiOptions = LATE_ZI_MODES.map((value) => ({ value, label: LATE_ZI_SHORT_LABELS[value] }))
+const trueSolarOptions = TRUE_SOLAR_MODES.map((value) => ({
+  value,
+  label: TRUE_SOLAR_SHORT_LABELS[value],
+}))
+/** 填了钟表时刻后的时支：与核心层同一处时辰划分 */
+const clockBranch = computed(() => {
+  if (!hourClock.value) return ''
+  try {
+    return branchOfClockMinutes(parseHourClock(hourClock.value))
+  } catch {
+    return ''
+  }
+})
+/** 当前口径一行：与报告页、桌面排盘与导出同源同文案 */
+const kouJing = computed(() =>
+  kouJingLine({
+    lateZiMode: lateZiMode.value,
+    trueSolarMode: trueSolarMode.value,
+    hourClock: hourClock.value || null,
+    longitudeDeg: appStore.settings.longitudeDeg,
+  })
+)
 const orbitChars = ZHI.slice(0, 12)
 
 const archive = computed(() => archiveStore.getById(archiveId.value))
@@ -96,6 +133,9 @@ const hourIndex = computed(() =>
 const advancedCount = computed(() => {
   let count = 0
   if (hourBranch.value) count++
+  if (hourClock.value) count++
+  if (lateZiMode.value !== 'SAME_DAY') count++
+  if (trueSolarMode.value !== 'OFF') count++
   if (displayLimit.value !== 20) count++
   if (appStore.settings.longitudeDeg !== null) count++
   if (includeConstruction.value) count++
@@ -167,6 +207,9 @@ function execute() {
         )
         query.category = category.value
         query.hourBranch = hourBranch.value || null
+        query.hourClock = hourClock.value || null
+        query.lateZiMode = lateZiMode.value
+        query.trueSolarMode = trueSolarMode.value
         query.sanShaMode = sanShaMode.value
         query.chongSangMode = isYin.value ? chongSangMode.value : 'reject'
         query.includesConstruction = isMove.value && includeConstruction.value
@@ -259,6 +302,29 @@ function setDays(value: number) {
 
 function pickHour(event: { detail: { value: number | string } }) {
   hourBranch.value = hourOptions[Number(event.detail.value)]?.value ?? ''
+  scheduleRun()
+}
+
+/** 日课钟表时刻：填了之后时支按时辰推算，hourBranch 不再参与。 */
+function pickClock(event: { detail: { value: string } }) {
+  hourClock.value = String(event.detail.value ?? '')
+  scheduleRun()
+}
+
+function clearClock() {
+  hourClock.value = ''
+  scheduleRun()
+}
+
+function setLateZi(value: LateZiMode) {
+  if (lateZiMode.value === value) return
+  lateZiMode.value = value
+  scheduleRun()
+}
+
+function setTrueSolar(value: TrueSolarMode) {
+  if (trueSolarMode.value === value) return
+  trueSolarMode.value = value
   scheduleRun()
 }
 
@@ -577,6 +643,10 @@ function createArchive() {
             </view>
           </view>
 
+          <view class="koujing-line">
+            <text class="koujing-text">{{ kouJing }}</text>
+          </view>
+
           <view v-if="advancedOpen" class="advanced-panel">
             <view class="advanced-row">
               <view class="advanced-copy">
@@ -592,6 +662,64 @@ function createArchive() {
               >
                 <view class="mini-select">{{ hourOptions[hourIndex]?.label }}<text class="mini-select-arrow">⌄</text></view>
               </picker>
+            </view>
+
+            <view class="advanced-row">
+              <view class="advanced-copy">
+                <text class="advanced-title">日课钟表时刻（可选）</text>
+                <text class="advanced-hint">
+                  {{ hourClock
+                    ? `按时辰推得${clockBranch}时，上面的时辰选择不再参与`
+                    : '留空＝未提供：沿用上面的时辰选择，两个口径开关都不生效' }}
+                </text>
+              </view>
+              <picker mode="time" :value="hourClock" @change="pickClock">
+                <view class="mini-select">{{ hourClock || '留空' }}<text class="mini-select-arrow">⌄</text></view>
+              </picker>
+            </view>
+
+            <view v-if="hourClock" class="advanced-row is-tappable" @click="clearClock">
+              <view class="advanced-copy">
+                <text class="advanced-title">清除钟表时刻</text>
+                <text class="advanced-hint">回到「未提供」</text>
+              </view>
+              <view class="mode-toggle">清除</view>
+            </view>
+
+            <view class="advanced-row is-stacked">
+              <view class="advanced-copy">
+                <text class="advanced-title">晚子时（23:00–24:00）归属</text>
+                <text class="advanced-hint">默认归当日；只换日课取哪一天，不改判定规则</text>
+              </view>
+              <view class="mini-segment is-wide">
+                <text
+                  v-for="item in lateZiOptions"
+                  :key="item.value"
+                  class="mini-item"
+                  :class="{ 'is-active': lateZiMode === item.value }"
+                  @click="setLateZi(item.value)"
+                >
+                  {{ item.label }}
+                </text>
+              </view>
+            </view>
+
+            <view class="advanced-row is-stacked">
+              <view class="advanced-copy">
+                <text class="advanced-title">真太阳时参与日柱 / 时柱</text>
+                <text class="advanced-hint">默认不按；未填经度或钟表时刻时不生效并明示</text>
+              </view>
+              <view class="mini-segment is-wide">
+                <text
+                  v-for="item in trueSolarOptions"
+                  :key="item.value"
+                  class="mini-item"
+                  :class="{ 'is-active': trueSolarMode === item.value }"
+                  @click="setTrueSolar(item.value)"
+                >
+                  {{ item.label }}
+                </text>
+              </view>
             </view>
 
             <view class="advanced-row is-stacked">
@@ -1715,6 +1843,21 @@ function createArchive() {
 
 .rule-dot.is-jade {
   background: var(--jade);
+}
+
+.koujing-line {
+  margin-top: 16rpx;
+  padding: 14rpx 16rpx;
+  border: 1rpx solid var(--line);
+  border-radius: 12rpx;
+  background: rgba(28, 26, 23, 0.025);
+}
+
+.koujing-text {
+  display: block;
+  color: var(--ink-3);
+  font-size: 21rpx;
+  line-height: 1.65;
 }
 
 .advanced-panel {

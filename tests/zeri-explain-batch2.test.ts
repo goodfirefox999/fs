@@ -283,10 +283,11 @@ describe('A8：分析要素说明', () => {
     }
   })
 
-  it('真太阳时一条按引擎实际口径写：未接入日时柱，缺省按东经 120°', () => {
+  it('真太阳时一条按引擎实际口径写：默认不按日时柱，留空按东经 120°', () => {
     const note = ANALYSIS_NOTES.find((entry) => entry.title.includes('真太阳时'))!
     expect(note).toBeTruthy()
-    expect(note.text).toContain('未接入')
+    expect(note.text).toContain('默认按钟表时间')
+    expect(note.text).toContain('未填经度，真太阳时口径未生效')
     expect(note.text).toContain('120')
     expect(note.basis).toContain('trueSolarMinutes')
   })

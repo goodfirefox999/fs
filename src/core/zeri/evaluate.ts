@@ -2,10 +2,18 @@
  * 择日评估主流程：Layer 1–2 事实 → Layer 3 大煞排除 → 五派并列评分 → Layer 5 仲裁。
  * reject 命中后不再进入评分，但排除原因原样保留。
  */
-import type { BirthInfo, LuckyHourDetail, SanShaLevel, ZeRiCategory } from '../types'
+import type {
+  BirthInfo,
+  LateZiMode,
+  LuckyHourDetail,
+  SanShaLevel,
+  TrueSolarMode,
+  ZeRiCategory,
+} from '../types'
 import { effectiveYearOfBirth, ganZhiOfYear } from '../utils/date'
 import { nayinOfGanZhi } from '../constants/nayin60'
 import { buildFacts, contextFor, luckyHourDetailsOf, type SubjectInfo, type ZeriContext } from './facts'
+import { resolveCourseHour, type CourseHour } from './koujing'
 import {
   ALWAYS_WARN_DASHA,
   FOLK_DASHA_RULE_IDS,
@@ -31,6 +39,12 @@ export interface DayEvaluationInput {
   /** 仙命，仅参与冲命排除，不参与相主评分 */
   deceased?: BirthInfo[]
   hourBranch?: string | null
+  /** 日课钟表时刻（HH:mm）；留空＝未提供，晚子时与真太阳时两个口径都不生效 */
+  hourClock?: string | null
+  /** 晚子时归属口径；缺省归当日（现行） */
+  lateZiMode?: LateZiMode
+  /** 真太阳时是否参与日/时柱；缺省不按（现行） */
+  trueSolarMode?: TrueSolarMode
   sanShaPolicy?: SanShaLevel
   chongSangPolicy?: 'reject' | 'warn'
   includesConstruction?: boolean
@@ -57,6 +71,8 @@ export interface DayEvaluation {
   doushou: DouShouResult
   /** 吉时换算明细（时支 + 真太阳时时段 + 北京时间区间）；未提供经度时不换算 */
   luckyHourDetails: LuckyHourDetail[]
+  /** 日课时辰口径解析结果：日级事实取哪天、时支取哪个、时干取哪天、口径是否生效 */
+  course: CourseHour
 }
 
 export function subjectInfoOf(label: string, birth: BirthInfo): SubjectInfo | null {
@@ -102,7 +118,16 @@ function defaultWarnOnly(input: DayEvaluationInput): string[] {
 }
 
 export function evaluateDay(input: DayEvaluationInput): DayEvaluation {
-  const facts = buildFacts(input.date, input.hourBranch ?? null)
+  // 日课时辰口径先解析：日级事实取哪一天、时支取哪个、时干取哪天，都在这里定。
+  const course = resolveCourseHour({
+    date: input.date,
+    hourBranch: input.hourBranch ?? null,
+    hourClock: input.hourClock ?? null,
+    lateZiMode: input.lateZiMode,
+    trueSolarMode: input.trueSolarMode,
+    longitudeDeg: input.longitudeDeg ?? null,
+  })
+  const facts = buildFacts(course.factsDate, course.hourBranch, course.hourStemDate)
   const subjectInfos = (input.subjects ?? [])
     .map((birth, index) => subjectInfoOf(`主命${index + 1}`, birth))
     .filter(Boolean) as SubjectInfo[]
@@ -115,7 +140,7 @@ export function evaluateDay(input: DayEvaluationInput): DayEvaluation {
     mountShan: input.mountShan,
     incomingDragon: input.incomingDragon ?? null,
     subjects: subjectInfos,
-    hourBranch: input.hourBranch ?? null,
+    hourBranch: course.hourBranch,
     includesConstruction: input.includesConstruction ?? false,
     sittingDeg: input.sittingDeg,
     eventYear: input.eventYear,
@@ -124,7 +149,7 @@ export function evaluateDay(input: DayEvaluationInput): DayEvaluation {
   })
 
   const dashaInput: DashaInput = {
-    date: input.date,
+    date: course.factsDate,
     yearGanZhi: facts.pillars.year.ganZhi,
     yearStem: facts.pillars.year.stem,
     yearBranch: facts.pillars.year.branch,
@@ -163,5 +188,6 @@ export function evaluateDay(input: DayEvaluationInput): DayEvaluation {
     arbitration: arbitrate(schools, dasha, input.category),
     doushou: evaluateDouShou(facts, ctx),
     luckyHourDetails: luckyHourDetailsOf(facts, ctx.longitudeDeg),
+    course,
   }
 }

@@ -179,6 +179,7 @@ export function renderWindowReportHtml(result: ZeRiResult, meta: WindowReportMet
     })
     .join('')}
   ${meta.paipan.dataGaps.length ? `<p class="note">数据缺口：${escapeHtml(meta.paipan.dataGaps.join('；'))}</p>` : ''}
+  ${meta.paipan.notes.map((note) => `<p class="note">${escapeHtml(note)}</p>`).join('')}
   `
     : ''
 

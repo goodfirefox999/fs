@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import type { Archive, SceneMode } from '@/core/types'
 import { ARCHIVE_SCHEMA_VERSION, inputHashOf, migrateArchives } from '@/core/archive'
 import { RULE_PACK_VERSION } from '@/core/zeri/version'
-import { periodFromYear } from '@/core/engines/xuankong'
+import { periodForEvent } from '@/core/engines/xuankong'
 import { todayYmd } from '@/core/utils/date'
 import {
   STORAGE_KEYS,
@@ -41,7 +41,12 @@ export const useArchiveStore = defineStore('archive', {
         return typeof version === 'number' && version < ARCHIVE_SCHEMA_VERSION
       })
     return {
-      archives: loaded.archives,
+      // period 是派生字段（不进 inputHash）：读盘时按当前口径重算，
+      // 否则旧档案里存下的运会与报告页实际排出的盘不一致。
+      archives: loaded.archives.map((item) => ({
+        ...item,
+        period: periodForEvent(item.eventYear, item.asOfDate ?? null) as Archive['period'],
+      })),
       /** 迁移失败的条目：必须在界面上提示，不能静默丢弃 */
       migrationFailures: loaded.failed,
       pendingMigration: hadLegacy,
@@ -70,15 +75,16 @@ export const useArchiveStore = defineStore('archive', {
     },
     create(input: ArchiveInput): Archive {
       const now = Date.now()
+      // 报告锚点在新建时定下，之后改输入也不动：它是「这份档案的结论从哪一天起算」，
+      // 跟着创建日走，这样同一份档案在任何一天打开都是同一份结论。
+      const asOfDate = todayYmd()
       const base = {
         ...input,
         id: makeId(),
-        period: periodFromYear(input.eventYear) as Archive['period'],
+        period: periodForEvent(input.eventYear, asOfDate) as Archive['period'],
         createdAt: now,
         updatedAt: now,
-        // 报告锚点在新建时定下，之后改输入也不动：它是「这份档案的结论从哪一天起算」，
-        // 跟着创建日走，这样同一份档案在任何一天打开都是同一份结论。
-        asOfDate: todayYmd(),
+        asOfDate,
         schemaVersion: ARCHIVE_SCHEMA_VERSION,
         rulePackVersion: RULE_PACK_VERSION,
       }
@@ -92,21 +98,21 @@ export const useArchiveStore = defineStore('archive', {
     update(id: string, patch: Partial<Archive>): Archive | undefined {
       const index = this.archives.findIndex((item) => item.id === id)
       if (index < 0) return undefined
+      // 锚点只认原档案的值：patch 里即使带了 asOfDate 也不让它被覆盖，
+      // 否则改一次输入就等于把择日起点挪到另一天，归因基准全部错位。
+      const asOfDate = this.archives[index].asOfDate ?? todayYmd()
+      const eventYear = patch.eventYear ?? this.archives[index].eventYear
       const merged: Archive = {
         ...this.archives[index],
         ...patch,
         id,
-        period: periodFromYear(patch.eventYear ?? this.archives[index].eventYear) as Archive['period'],
+        eventYear,
+        period: periodForEvent(eventYear, asOfDate) as Archive['period'],
         updatedAt: Date.now(),
         schemaVersion: ARCHIVE_SCHEMA_VERSION,
         rulePackVersion: RULE_PACK_VERSION,
       }
-      // 锚点只认原档案的值：patch 里即使带了 asOfDate 也不让它被覆盖，
-      // 否则改一次输入就等于把择日起点挪到另一天，归因基准全部错位。
-      const anchored: Archive = {
-        ...merged,
-        asOfDate: this.archives[index].asOfDate ?? todayYmd(),
-      }
+      const anchored: Archive = { ...merged, asOfDate }
       // 放在最后算，外部即使传了 inputHash 也不会污染
       const next: Archive = { ...anchored, inputHash: inputHashOf(anchored) }
       this.archives.splice(index, 1, next)

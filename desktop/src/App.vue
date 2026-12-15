@@ -19,6 +19,7 @@ import { snapshotOf } from './archive/snapshot'
 import { renderReportHtml } from './report/html'
 import { renderWindowReportHtml } from './report/window'
 import { buildPaipanReport } from '@core/paipan'
+import { kouJingLine } from '@core/zeri/koujing'
 import { applyStateTo, createState, toEvaluationInput, toQuery, type DayCell, type WorkbenchState } from './workbench'
 
 const state = createState()
@@ -180,6 +181,7 @@ async function exportReport() {
       inputHash: currentSnapshot.value?.inputHash,
       attribution: diff.value,
       windowNote: `${state.startDate} 起 ${state.daysCount} 天`,
+      kouJing: kouJing.value,
     })
     const result = await bridge.exportReport({
       html,
@@ -198,6 +200,16 @@ const SAN_SHA_LABEL: Record<string, string> = {
   year_month: '年家＋月家占山硬排',
   all: '四家占山＋日课相犯全排',
 }
+
+/** 当前口径一行：与小程序择日页、报告页、桌面排盘同源同文案。 */
+const kouJing = computed(() =>
+  kouJingLine({
+    lateZiMode: state.lateZiMode,
+    trueSolarMode: state.trueSolarMode,
+    hourClock: state.hourClock || null,
+    longitudeDeg: state.longitudeDeg,
+  }),
+)
 
 /** 导出整个扫描窗口的报告：概览 + 候选清单 + 排除统计 + 排盘四派。 */
 async function exportWindowReport() {
@@ -222,6 +234,8 @@ async function exportWindowReport() {
       mountShan: state.mountShan,
       sittingDeg: state.sittingDeg,
       year: Number(state.startDate.slice(0, 4)),
+      // 窗口报告的排盘节以扫描起始日为用事日期：元运按它的立春归属年取
+      asOfDate: state.startDate,
       members: state.subjects
         .filter((person) => person.date)
         .map((person) => ({
@@ -248,6 +262,7 @@ async function exportWindowReport() {
       paipan,
       luantou: luantouLayer,
       policyNotes: [
+        kouJing.value,
         `三煞口径：${SAN_SHA_LABEL[state.sanShaMode] ?? state.sanShaMode}`,
         `金神七煞：${state.jinShenMode === 'reject' ? '硬排除' : '仅提示'}`,
         `民俗神煞：${state.folkMode === 'reject' ? '硬排除' : '仅提示'}`,

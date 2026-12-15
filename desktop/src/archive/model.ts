@@ -12,6 +12,7 @@ import { canonicalize, sha256Hex, type EvaluationSnapshot } from '@core/archive'
 import { SHAN_NAMES } from '@core/constants/shan24'
 import { ZHI } from '@core/constants/nayin60'
 import { LONGITUDE_MAX, LONGITUDE_MIN } from '@core/zeri/facts'
+import { LATE_ZI_MODES, TRUE_SOLAR_MODES, parseHourClock } from '@core/zeri/koujing'
 import { RULE_PACK_VERSION } from '@core/zeri/version'
 import { createState, type PersonRow, type WorkbenchState } from '../workbench'
 
@@ -19,8 +20,11 @@ import { createState, type PersonRow, type WorkbenchState } from '../workbench'
  * 当前工作台档案版本。字段增删一律升位并补迁移，不偷偷加可选字段。
  *
  * v2：state 新增 `longitudeDeg`（经度，可为 null）；v1 档案迁移时补 null。
+ * v3：state 新增 `hourClock`（日课钟表时刻）与 `lateZiMode` / `trueSolarMode` 两个口径开关；
+ * v1/v2 档案迁移时补现行默认值。三者与经度同一原则：只有偏离现行默认值才进 payload，
+ * 默认口径下 payload 与 v2 逐字节相同，哈希不变、旧快照保留。
  */
-export const WORKBENCH_SCHEMA_VERSION = 2
+export const WORKBENCH_SCHEMA_VERSION = 3
 
 export interface WorkbenchArchive {
   id: string
@@ -70,6 +74,10 @@ export function workbenchInputPayload(state: WorkbenchState): Record<string, unk
   if (state.longitudeDeg !== null && state.longitudeDeg !== undefined) {
     payload.longitudeDeg = state.longitudeDeg
   }
+  // 口径字段同经度：钟表时刻填了会改时支，两个开关只有偏离现行默认值才进 payload。
+  if (state.hourClock) payload.hourClock = state.hourClock
+  if (state.lateZiMode !== 'SAME_DAY') payload.lateZiMode = state.lateZiMode
+  if (state.trueSolarMode !== 'OFF') payload.trueSolarMode = state.trueSolarMode
   return payload
 }
 
@@ -239,6 +247,28 @@ export function migrateStateV1ToV2(rawState: Record<string, unknown>): Record<st
   return { ...rawState, longitudeDeg: rawState.longitudeDeg ?? null }
 }
 
+/** v2 → v3：state 补日课钟表时刻与两个口径开关，缺省即现行口径。 */
+export function migrateStateV2ToV3(rawState: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...rawState,
+    hourClock: rawState.hourClock ?? '',
+    lateZiMode: rawState.lateZiMode ?? 'SAME_DAY',
+    trueSolarMode: rawState.trueSolarMode ?? 'OFF',
+  }
+}
+
+/** 日课钟表时刻：空串＝未提供；格式非法一律报错，不猜。 */
+function normalizeHourClock(value: unknown): string {
+  if (value === undefined || value === null || value === '') return ''
+  if (typeof value !== 'string') throw new WorkbenchArchiveError('日课钟表时刻必须是字符串')
+  try {
+    parseHourClock(value)
+  } catch (error) {
+    throw new WorkbenchArchiveError(error instanceof Error ? error.message : String(error))
+  }
+  return value.trim()
+}
+
 /**
  * 外部 JSON（导入文件、手工改过的存档）进入工作台前的最后一道闸门。
  * 缺省字段按当前默认值补齐；类型或取值不合法直接报错，不把畸形数据灌进界面。
@@ -304,6 +334,9 @@ export function normalizeWorkbenchState(raw: unknown): WorkbenchState {
     avoidXiuXiong: pickBool(record.avoidXiuXiong, defaults.avoidXiuXiong, '避开宿凶'),
     yaoOrder: pickEnum(record.yaoOrder, ['ASC', 'DESC'] as const, defaults.yaoOrder, '爻位顺序'),
     longitudeDeg: normalizeLongitude(record.longitudeDeg),
+    hourClock: normalizeHourClock(record.hourClock),
+    lateZiMode: pickEnum(record.lateZiMode, LATE_ZI_MODES, defaults.lateZiMode, '晚子时口径'),
+    trueSolarMode: pickEnum(record.trueSolarMode, TRUE_SOLAR_MODES, defaults.trueSolarMode, '真太阳时口径'),
   }
 }
 
@@ -362,9 +395,15 @@ export function migrateWorkbenchArchive(raw: unknown): WorkbenchArchive {
     throw new WorkbenchArchiveError('档案缺少 state')
   }
 
-  // v1 补经度字段后与 v2 同形；外部导入的 JSON 仍须过结构校验，缺省元数据按当前版本补齐
+  // v1 补经度、v2 补口径字段后与 v3 同形；外部导入的 JSON 仍须过结构校验，缺省元数据按当前版本补齐
   const rawState = record.state as Record<string, unknown>
-  const state = normalizeWorkbenchState(version === 1 ? migrateStateV1ToV2(rawState) : rawState)
+  const stepped =
+    version === 1
+      ? migrateStateV2ToV3(migrateStateV1ToV2(rawState))
+      : version === 2
+        ? migrateStateV2ToV3(rawState)
+        : rawState
+  const state = normalizeWorkbenchState(stepped)
   const id =
     typeof record.id === 'string' && /^[\w-]{1,64}$/.test(record.id) ? record.id : makeArchiveId()
   const title =

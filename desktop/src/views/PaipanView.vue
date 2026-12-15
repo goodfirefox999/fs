@@ -7,6 +7,7 @@ import {
   XUAN_KONG_PATTERN_SECONDARY_TITLE,
 } from '@core/engines/xuankongPatterns'
 import { VERIFICATION_LABELS } from '@core/zeri/types'
+import { kouJingLine } from '@core/zeri/koujing'
 import type { Tendency } from '@core/zeri/types'
 import type { WorkbenchState } from '../workbench'
 
@@ -34,6 +35,10 @@ const report = computed(() =>
     mountShan: props.state.mountShan,
     sittingDeg: props.state.sittingDeg,
     year: year.value,
+    // 用事年份与起始日同年时，起始日就是用事年内的具体日期：元运按它的立春归属年取；
+    // 年份被改成别的年时没有具体日期，按年号取，report.notes 里会写明来源。
+    asOfDate:
+      Number(props.state.startDate.slice(0, 4)) === year.value ? props.state.startDate : null,
     members: props.state.subjects
       .filter((person) => person.date)
       .map((person) => ({
@@ -46,6 +51,16 @@ const report = computed(() =>
         label: person.label,
         birth: { date: person.date, gender: person.gender },
       })),
+  }),
+)
+
+/** 当前口径一行：与择日页、报告页、导出同源同文案。 */
+const kouJing = computed(() =>
+  kouJingLine({
+    lateZiMode: props.state.lateZiMode,
+    trueSolarMode: props.state.trueSolarMode,
+    hourClock: props.state.hourClock || null,
+    longitudeDeg: props.state.longitudeDeg,
   }),
 )
 
@@ -86,6 +101,8 @@ function secondaryRules(school: PaipanSchoolResult) {
     <p class="tip">
       坐向与人员沿用「择日」页的输入，改那边这里会同步。四派并列，不做跨派合并。
     </p>
+
+    <p class="tip">{{ kouJing }}</p>
 
     <p v-if="report.dataGaps.length" class="alert warn">
       数据缺口：{{ report.dataGaps.join('；') }}
