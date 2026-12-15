@@ -17,3 +17,20 @@ export {
 export { paipanSourceOf } from './sources'
 export { adaptBaZhai, adaptFeiXing, adaptXianMing, adaptXuanKong, starName } from './adapters'
 export { buildPaipanReport, type PaipanInput } from './report'
+export { buildPaipanChart, type PaipanChart, type PaipanChartInput } from './chart'
+export {
+  DEFAULT_LAYERS,
+  PALACE_LAYERS,
+  PALACE_LAYER_LABELS,
+  PATTERN_RULE_PREFIX,
+  isLayerOn,
+  isPatternRuleId,
+  layerVisibility,
+  layersNote,
+  normalizeLayers,
+  palaceCellsOf,
+  toggleLayer,
+  type LayerVisibility,
+  type PalaceCellView,
+  type PalaceLayerId,
+} from './layers'

@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import type { PalaceId, XuanKongChart } from '@/core/types'
 import { GRID_ORDER, PALACES } from '@/core/constants/luoshu'
+import { DEFAULT_LAYERS, layerVisibility, type PalaceLayerId } from '@/core/paipan/layers'
 
 const props = withDefaults(
   defineProps<{
@@ -9,11 +10,26 @@ const props = withDefaults(
     selected?: PalaceId | null
     showAnnual?: boolean
     showMonthly?: boolean
+    /** 分层开关（A7）：缺省全显，与改动前呈现一致 */
+    layers?: PalaceLayerId[]
   }>(),
-  { selected: null, showAnnual: true, showMonthly: true }
+  { selected: null, showAnnual: true, showMonthly: true, layers: () => [...DEFAULT_LAYERS] }
 )
 
 const emit = defineEmits<{ (event: 'select', palace: PalaceId): void }>()
+
+/** 盘面格内五层的显隐；区块层（八宅、格局清单）由页面各自控制 */
+const visible = computed(() => {
+  const state = layerVisibility(props.layers)
+  return {
+    yun: state.yun,
+    shan: state.shan,
+    xiang: state.xiang,
+    annual: state.annual && props.showAnnual,
+    monthly: state.monthly && props.showMonthly,
+    patterns: state.patterns,
+  }
+})
 
 const cells = computed(() =>
   GRID_ORDER.map((palace) => {
@@ -50,12 +66,12 @@ function tone(star: number): string {
       </view>
 
       <!-- 山星 · 向星 -->
-      <view class="stars">
-        <view class="star" :class="tone(cell.shan)">
+      <view v-if="visible.shan || visible.xiang" class="stars">
+        <view v-if="visible.shan" class="star" :class="tone(cell.shan)">
           <text class="star-label">山</text>
           <text class="star-num serif">{{ cell.shan }}</text>
         </view>
-        <view class="star" :class="tone(cell.xiang)">
+        <view v-if="visible.xiang" class="star" :class="tone(cell.xiang)">
           <text class="star-label">向</text>
           <text class="star-num serif">{{ cell.xiang }}</text>
         </view>
@@ -63,13 +79,13 @@ function tone(star: number): string {
 
       <!-- 运 / 年 / 月 -->
       <view class="palace-foot">
-        <text class="foot-item">运{{ cell.yun }}</text>
-        <text v-if="showAnnual && cell.annual" class="foot-item">年{{ cell.annual }}</text>
-        <text v-if="showMonthly && cell.monthly" class="foot-item">月{{ cell.monthly }}</text>
+        <text v-if="visible.yun" class="foot-item">运{{ cell.yun }}</text>
+        <text v-if="visible.annual && cell.annual" class="foot-item">年{{ cell.annual }}</text>
+        <text v-if="visible.monthly && cell.monthly" class="foot-item">月{{ cell.monthly }}</text>
       </view>
 
       <!-- 中宫格局标签 -->
-      <text v-if="cell.palace === 5" class="center-pattern serif">{{ chart.patternLabel }}</text>
+      <text v-if="cell.palace === 5 && visible.patterns" class="center-pattern serif">{{ chart.patternLabel }}</text>
     </view>
   </view>
 </template>

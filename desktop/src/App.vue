@@ -18,12 +18,21 @@ import { useLuanTouStore } from './luantou/store'
 import { snapshotOf } from './archive/snapshot'
 import { renderReportHtml } from './report/html'
 import { renderWindowReportHtml } from './report/window'
-import { buildPaipanReport } from '@core/paipan'
+import { buildPaipanChart, buildPaipanReport } from '@core/paipan'
+import { DEFAULT_LAYERS, toggleLayer, type PalaceLayerId } from '@core/paipan/layers'
 import { kouJingLine } from '@core/zeri/koujing'
 import { applyStateTo, createState, toEvaluationInput, toQuery, type DayCell, type WorkbenchState } from './workbench'
 
 const state = createState()
 const result = ref<ZeRiResult | null>(null)
+/**
+ * 九宫分层开关（A7）：纯呈现层，不进档案与哈希，重开恢复默认全显。
+ * 状态放在 App，排盘页与窗口导出共用同一份。
+ */
+const layers = ref<PalaceLayerId[]>([...DEFAULT_LAYERS])
+function toggleLayerById(id: PalaceLayerId) {
+  layers.value = toggleLayer(layers.value, id)
+}
 const elapsed = ref(0)
 const selected = ref(state.startDate)
 const monthCursor = ref(state.startDate.slice(0, 7))
@@ -250,6 +259,13 @@ async function exportWindowReport() {
         })),
     })
 
+    const paipanChart = buildPaipanChart({
+      sittingDeg: state.sittingDeg,
+      year: Number(state.startDate.slice(0, 4)),
+      // 窗口报告的排盘节以扫描起始日为用事日期：元运与流月都按它取
+      asOfDate: state.startDate,
+    })
+
     const html = renderWindowReportHtml(current, {
       generatedAt: new Date().toLocaleString('zh-CN'),
       taskLabel: categoryLabel(state.category),
@@ -260,6 +276,8 @@ async function exportWindowReport() {
       inputHash: currentSnapshot.value?.inputHash,
       attribution: diff.value,
       paipan,
+      paipanChart,
+      layers: layers.value,
       luantou: luantouLayer,
       policyNotes: [
         kouJing.value,
@@ -603,7 +621,12 @@ scan()
       </section>
       <DayDetail :evaluation="detail" />
       </template>
-      <PaipanView v-else-if="module === 'paipan'" :state="state" />
+      <PaipanView
+        v-else-if="module === 'paipan'"
+        :state="state"
+        :layers="layers"
+        @toggle-layer="toggleLayerById"
+      />
       <CompassView v-else-if="module === 'compass'" :state="state" @scan="requestScan" />
       <LuanTouView
         v-else-if="module === 'luantou'"

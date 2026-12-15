@@ -26,6 +26,15 @@ import {
   XUAN_KONG_PATTERN_SECONDARY_TITLE,
 } from '@/core/engines/xuankongPatterns'
 import { luckyHourText } from '@/core/zeri/facts'
+import {
+  DEFAULT_LAYERS,
+  PALACE_LAYERS,
+  PALACE_LAYER_LABELS,
+  isLayerOn,
+  layersNote,
+  toggleLayer,
+  type PalaceLayerId,
+} from '@/core/paipan/layers'
 import { EVIDENCE_LABELS, VERIFICATION_LABELS } from '@/core/zeri/types'
 import type { EvidenceLevel, VerificationStatus } from '@/core/zeri/types'
 import { readingConfidence } from '@/core/utils/reading'
@@ -135,6 +144,22 @@ const kouJing = computed(() =>
 const periodNote = computed(() =>
   archive.value ? periodSourceNote(archive.value.eventYear, archive.value.asOfDate ?? null) : '',
 )
+
+/**
+ * 九宫分层开关（A7）：纯呈现层，不进档案与哈希，重开恢复默认全显。
+ * 盘面格内五层由 PalaceGrid 按 layers 渲染；八宅与格局命中标记是各自区块。
+ */
+const layers = ref<PalaceLayerId[]>([...DEFAULT_LAYERS])
+const layerOptions = PALACE_LAYERS.map((id) => ({ id, label: PALACE_LAYER_LABELS[id] }))
+const layerOn = computed(() => ({
+  bazhai: isLayerOn(layers.value, 'bazhai'),
+  patterns: isLayerOn(layers.value, 'patterns'),
+}))
+const layerNote = computed(() => layersNote(layers.value))
+
+function toggleLayerById(id: PalaceLayerId) {
+  layers.value = toggleLayer(layers.value, id)
+}
 
 const propertyLabels: Record<string, string> = {
   RESIDENTIAL: '住宅',
@@ -671,9 +696,20 @@ function verificationLabel(status: VerificationStatus) {
               <text>九宫飞星</text>
               <text class="tiny muted">点击宫位查看</text>
             </view>
+            <view class="layer-bar">
+              <text
+                v-for="item in layerOptions"
+                :key="item.id"
+                class="layer-chip"
+                :class="{ 'is-off': !isLayerOn(layers, item.id) }"
+                @click="toggleLayerById(item.id)"
+              >{{ item.label }}</text>
+            </view>
+            <text class="tiny muted layer-note">{{ layerNote }}</text>
             <PalaceGrid
               :chart="report.chart"
               :selected="selectedPalace"
+              :layers="layers"
               @select="selectPalace"
             />
             <view class="legend">
@@ -685,7 +721,7 @@ function verificationLabel(status: VerificationStatus) {
           </view>
 
           <!-- 格局判定层：与四局并列的附加层，判定函数与桌面端共用同一处 -->
-          <view class="card pattern-card">
+          <view v-if="layerOn.patterns" class="card pattern-card">
             <view class="card-title">
               <text>格局清单</text>
               <text class="tiny muted">{{ patternScope.verdict }}</text>
@@ -855,7 +891,11 @@ function verificationLabel(status: VerificationStatus) {
             </text>
           </view>
 
-          <template v-if="report.bazhai">
+          <text v-if="report.bazhai && !layerOn.bazhai" class="hint">
+            八宅层已隐藏：可在「理气」页的九宫分层开关中打开。
+          </text>
+
+          <template v-if="report.bazhai && layerOn.bazhai">
             <view v-if="bazhaiTable" class="card">
               <view class="card-title"><text>八宅对照表</text></view>
               <scroll-view scroll-x class="bazhai-scroll">
@@ -1165,6 +1205,34 @@ function verificationLabel(status: VerificationStatus) {
   color: var(--ink-3);
   font-size: 21rpx;
   line-height: 1.65;
+}
+
+.layer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin: 12rpx 0 8rpx;
+}
+
+.layer-chip {
+  padding: 6rpx 16rpx;
+  border: 1rpx solid var(--line-gold);
+  border-radius: 999rpx;
+  color: var(--ink-2);
+  font-size: 22rpx;
+  background: var(--surface-warm);
+}
+
+.layer-chip.is-off {
+  border-color: var(--line);
+  color: var(--muted);
+  background: transparent;
+  text-decoration: line-through;
+}
+
+.layer-note {
+  display: block;
+  margin-bottom: 10rpx;
 }
 
 .report-head {

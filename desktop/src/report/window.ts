@@ -7,8 +7,17 @@
  */
 
 import type { ZeRiResult } from '@core/types'
-import type { PaipanReport, PaipanSubRule } from '@core/paipan'
+import type { PaipanChart, PaipanReport, PaipanSubRule } from '@core/paipan'
 import type { LuanTouLayer } from '@core/luantou/types'
+import {
+  DEFAULT_LAYERS,
+  isLayerOn,
+  isPatternRuleId,
+  layersNote,
+  palaceCellsOf,
+  type PalaceCellView,
+  type PalaceLayerId,
+} from '@core/paipan/layers'
 import { RULE_PACK_VERSION } from '@core/zeri/version'
 import { EXCLUDED_STAGE_LABELS } from '@core/engines/tiers'
 import { luckyHourText } from '@core/zeri/facts'
@@ -30,6 +39,10 @@ export interface WindowReportMeta {
   inputHash?: string
   /** 同一坐向的排盘四派，附在报告末尾；缺省则不出这一节 */
   paipan?: PaipanReport
+  /** 九宫盘面（运/山/向/流年/流月）；缺省则不出盘面表 */
+  paipanChart?: PaipanChart
+  /** 分层开关当前状态：导出按此渲染并注明分层状态；缺省＝全显 */
+  layers?: PalaceLayerId[]
   /** 当前档案的峦头标注层；缺省则不出该节。坐向沿用本报告的坐山线度（真北） */
   luantou?: LuanTouLayer
   /** 生成时使用的口径说明（如三煞层级、开关状态） */
@@ -65,6 +78,25 @@ function ruleRows(rules: PaipanSubRule[]): string {
               }</td>
             </tr>`,
     )
+    .join('')
+}
+
+/** 九宫盘面表：按当前分层渲染，关闭的层连数值都不出现（洛书九宫排布，3×3）。 */
+function boardRows(cells: PalaceCellView[]): string {
+  const cellHtml = (cell: PalaceCellView) => {
+    const parts: string[] = []
+    if (cell.shan !== undefined) parts.push(`山 ${cell.shan}`)
+    if (cell.xiang !== undefined) parts.push(`向 ${cell.xiang}`)
+    if (cell.yun !== undefined) parts.push(`运 ${cell.yun}`)
+    if (cell.annual !== undefined) parts.push(`年 ${cell.annual}`)
+    if (cell.monthly !== undefined) parts.push(`月 ${cell.monthly}`)
+    return (
+      `<td><div class="serif">${escapeHtml(cell.direction)} · ${escapeHtml(cell.trigram)}</div>` +
+      `<div class="muted">${escapeHtml(parts.join(' · ') || '—')}</div></td>`
+    )
+  }
+  return [0, 1, 2]
+    .map((row) => `<tr>${cells.slice(row * 3, row * 3 + 3).map(cellHtml).join('')}</tr>`)
     .join('')
 }
 
@@ -144,14 +176,30 @@ export function renderWindowReportHtml(result: ZeRiResult, meta: WindowReportMet
     )
     .join('')
 
+  // 分层开关：导出按当前状态渲染并注明分层状态；缺省全显＝现行呈现
+  const layers = meta.layers ?? DEFAULT_LAYERS
+  const showBaZhai = isLayerOn(layers, 'bazhai')
+  const showPatterns = isLayerOn(layers, 'patterns')
+  const boardSection = meta.paipanChart
+    ? `<h3>九宫盘面</h3>
+  <p class="note">${escapeHtml(layersNote(layers))}</p>
+  <table class="grid"><tbody>${boardRows(palaceCellsOf(meta.paipanChart.chart, layers))}</tbody></table>`
+    : ''
+
   const paipanSection = meta.paipan
     ? `
   <h2>八、排盘（同一坐向）</h2>
   <p class="note">四派回答的不是同一个问题，并列展示，不做跨派合并。</p>
+  ${boardSection}
   ${meta.paipan.schools
+    .filter((school) => school.school !== 'BA_ZHAI' || showBaZhai)
     .map((school) => {
-      const primary = school.subRules.filter((rule) => rule.tier !== 'SECONDARY')
-      const secondary = school.subRules.filter((rule) => rule.tier === 'SECONDARY')
+      const primary = school.subRules.filter(
+        (rule) => rule.tier !== 'SECONDARY' && (showPatterns || !isPatternRuleId(rule.ruleId)),
+      )
+      const secondary = showPatterns
+        ? school.subRules.filter((rule) => rule.tier === 'SECONDARY')
+        : []
       return `
     <div class="school">
       <div class="school-head">

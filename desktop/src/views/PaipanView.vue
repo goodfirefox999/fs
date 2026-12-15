@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { buildPaipanReport } from '@core/paipan'
+import { buildPaipanChart, buildPaipanReport } from '@core/paipan'
 import type { PaipanSchoolResult } from '@core/paipan'
+import {
+  PALACE_LAYERS,
+  PALACE_LAYER_LABELS,
+  isLayerOn,
+  isPatternRuleId,
+  layersNote,
+  type PalaceLayerId,
+} from '@core/paipan/layers'
 import {
   XUAN_KONG_PATTERN_SECONDARY_NOTE,
   XUAN_KONG_PATTERN_SECONDARY_TITLE,
@@ -10,8 +18,10 @@ import { VERIFICATION_LABELS } from '@core/zeri/types'
 import { kouJingLine } from '@core/zeri/koujing'
 import type { Tendency } from '@core/zeri/types'
 import type { WorkbenchState } from '../workbench'
+import PaipanGrid from '../components/PaipanGrid.vue'
 
-const props = defineProps<{ state: WorkbenchState }>()
+const props = defineProps<{ state: WorkbenchState; layers: PalaceLayerId[] }>()
+const emit = defineEmits<{ (event: 'toggle-layer', id: PalaceLayerId): void }>()
 
 /** 元运与年星按用事年份取；默认跟随工作台起始日，可单独改。 */
 const year = ref(Number(props.state.startDate.slice(0, 4)))
@@ -70,12 +80,38 @@ const filledDeceased = computed(() => props.state.deceased.filter((p) => p.date)
 const SECONDARY_TITLE = XUAN_KONG_PATTERN_SECONDARY_TITLE
 const SECONDARY_NOTE = XUAN_KONG_PATTERN_SECONDARY_NOTE
 
+/** 分层开关（A7）：状态在 App 里，导出与本页共用同一份 */
+const layerOptions = PALACE_LAYERS.map((id) => ({ id, label: PALACE_LAYER_LABELS[id] }))
+const layerOn = computed(() => ({
+  bazhai: isLayerOn(props.layers, 'bazhai'),
+  patterns: isLayerOn(props.layers, 'patterns'),
+}))
+const layerNote = computed(() => layersNote(props.layers))
+
+/** 盘面：与报告页同一套装配口径（流年/流月按用事年与起始日） */
+const paipanChart = computed(() =>
+  buildPaipanChart({
+    sittingDeg: props.state.sittingDeg,
+    year: year.value,
+    asOfDate:
+      Number(props.state.startDate.slice(0, 4)) === year.value ? props.state.startDate : null,
+  }),
+)
+
+/** 八宅层关闭时整张卡片不显示；其余三派始终并列 */
+const visibleSchools = computed(() =>
+  report.value.schools.filter((school) => school.school !== 'BA_ZHAI' || layerOn.value.bazhai),
+)
+
 /** 呈现分层：次级区条目（单宫伏吟／反吟）不与其余条目同级平铺。 */
 function primaryRules(school: PaipanSchoolResult) {
-  return school.subRules.filter((rule) => rule.tier !== 'SECONDARY')
+  return school.subRules.filter(
+    (rule) => rule.tier !== 'SECONDARY' && (layerOn.value.patterns || !isPatternRuleId(rule.ruleId)),
+  )
 }
 
 function secondaryRules(school: PaipanSchoolResult) {
+  if (!layerOn.value.patterns) return []
   return school.subRules.filter((rule) => rule.tier === 'SECONDARY')
 }
 </script>
@@ -108,8 +144,26 @@ function secondaryRules(school: PaipanSchoolResult) {
       数据缺口：{{ report.dataGaps.join('；') }}
     </p>
 
+    <section class="card board">
+      <div class="card-title">
+        <span>九宫盘面</span>
+        <span class="muted small">分层开关只影响呈现，不进档案与哈希</span>
+      </div>
+      <div class="layer-bar">
+        <button
+          v-for="item in layerOptions"
+          :key="item.id"
+          class="layer-chip"
+          :class="{ off: !isLayerOn(layers, item.id) }"
+          @click="emit('toggle-layer', item.id)"
+        >{{ item.label }}</button>
+      </div>
+      <p class="muted small layer-note">{{ layerNote }}</p>
+      <PaipanGrid :chart="paipanChart.chart" :layers="layers" />
+    </section>
+
     <div class="grid">
-      <article v-for="school in report.schools" :key="school.school" class="card school">
+      <article v-for="school in visibleSchools" :key="school.school" class="card school">
         <header class="head">
           <b class="serif">{{ school.schoolLabel }}</b>
           <span class="chip" :class="tone(school.tendency)">
@@ -373,6 +427,37 @@ function secondaryRules(school: PaipanSchoolResult) {
 
 .small {
   font-size: 11px;
+}
+
+.board {
+  padding: 12px 14px;
+}
+
+.layer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 4px;
+}
+
+.layer-chip {
+  padding: 3px 10px;
+  border: 1px solid var(--jade);
+  border-radius: 999px;
+  background: var(--jade-soft);
+  color: var(--jade);
+  font-size: 12px;
+}
+
+.layer-chip.off {
+  border-color: var(--line);
+  background: none;
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.layer-note {
+  margin: 0 0 8px;
 }
 
 .conflict {
