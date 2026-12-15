@@ -20,4 +20,17 @@ function safeExportName(raw, fallback = FALLBACK_NAME, ext = 'json') {
   return suffix.test(base) ? base : `${base}.${safeExt}`
 }
 
-module.exports = { safeExportName, FALLBACK_NAME }
+/** 导出文件的默认目录（应用 userData 下的子目录）。 */
+const EXPORTS_SUBDIR = 'exports'
+
+/**
+ * 导出对话框的默认路径：目录钉在 `userData/exports/`，文件名仍走 `safeExportName`。
+ *
+ * 不给目录时，macOS 会用系统记忆的上次目录——可能落在云盘托管目录，
+ * 与「数据只存本机」的口径相悖。目录由主进程在弹框前建好，这里只做纯拼接，便于单测。
+ */
+function safeExportPath(userData, raw, fallback = FALLBACK_NAME, ext = 'json') {
+  return path.join(String(userData), EXPORTS_SUBDIR, safeExportName(raw, fallback, ext))
+}
+
+module.exports = { safeExportName, safeExportPath, FALLBACK_NAME, EXPORTS_SUBDIR }

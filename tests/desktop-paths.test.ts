@@ -4,12 +4,17 @@ import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
 
 const require = createRequire(import.meta.url)
-const { safeExportName, FALLBACK_NAME } = require('../desktop/paths.cjs') as {
+const { safeExportName, safeExportPath, FALLBACK_NAME, EXPORTS_SUBDIR } = require('../desktop/paths.cjs') as {
   safeExportName: (raw: unknown, fallback?: string, ext?: string) => string
+  safeExportPath: (userData: string, raw: unknown, fallback?: string, ext?: string) => string
   FALLBACK_NAME: string
+  EXPORTS_SUBDIR: string
 }
 
 const mainSource = fs.readFileSync(path.resolve(process.cwd(), 'desktop/main.cjs'), 'utf8')
+const packageJson = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8')) as {
+  scripts: Record<string, string>
+}
 
 describe('导出文件名沙箱', () => {
   it('渲染进程只能贡献文件名，不能贡献目录', () => {
@@ -74,7 +79,7 @@ describe('主进程 IPC 输入面', () => {
       ...mainSource.matchAll(/payload\??\.(?!suggestedName|data|html)[A-Za-z_$]+/g),
     ].map((m) => m[0])
     expect(outside, `main.cjs 读取了计划外的渲染进程字段：${outside.join(', ')}`).toEqual([])
-    expect(mainSource).toContain('safeExportName(payload?.suggestedName)')
+    expect(mainSource).toContain('exportTarget(payload?.suggestedName)')
     // 报告正文只写进文件内容，不参与路径
     expect(mainSource).toContain('fs.writeFileSync(tmp, payload.html')
     // 落盘目标只可能来自 userData 或系统保存对话框
@@ -96,7 +101,7 @@ describe('主进程 IPC 输入面', () => {
     expect(reportAt, 'report:export handler 必须存在').toBeGreaterThan(-1)
     const reportBlock = mainSource.slice(reportAt, reportAt + 900)
     expect(reportBlock).toContain('dialog.showSaveDialog')
-    expect(reportBlock).toContain("safeExportName(payload?.suggestedName, '择日复核报告.html', 'html')")
+    expect(reportBlock).toContain("exportTarget(payload?.suggestedName, '择日复核报告.html', 'html')")
     expect(reportBlock).toContain('ARCHIVE_MAX_BYTES')
 
     // 标注层：入参只有档案 id 与图层数据；id 过白名单，路径只来自 userData/luantou
@@ -122,5 +127,50 @@ describe('主进程 IPC 输入面', () => {
     expect(mainSource).toContain('sandbox: true')
     expect(mainSource).toContain("setWindowOpenHandler(() => ({ action: 'deny' }))")
     expect(mainSource).toContain('will-navigate')
+  })
+})
+
+describe('打包脚本', () => {
+  it('desktop:dist 关闭自动发布：CI 环境下没有 GH_TOKEN 也能跑通', () => {
+    const script = packageJson.scripts['desktop:dist']
+    expect(script).toContain('electron-builder')
+    expect(script).toContain('--mac')
+    expect(script).toContain('--publish never')
+  })
+})
+
+describe('导出对话框默认目录', () => {
+  it('目录钉在 userData/exports，文件名仍走 safeExportName', () => {
+    expect(EXPORTS_SUBDIR).toBe('exports')
+    const dir = path.join('/tmp/ud', 'exports')
+    expect(safeExportPath('/tmp/ud', '档案一.json')).toBe(path.join(dir, '档案一.json'))
+    expect(safeExportPath('/tmp/ud', '择日窗口.html', '择日复核报告.html', 'html')).toBe(
+      path.join(dir, '择日窗口.html'),
+    )
+    expect(safeExportPath('/tmp/ud', '择日复核', '择日复核报告.html', 'html')).toBe(
+      path.join(dir, '择日复核.html'),
+    )
+  })
+
+  it('渲染进程给的名字逃不出钉定目录', () => {
+    const dir = path.join('/tmp/ud', 'exports')
+    expect(safeExportPath('/tmp/ud', '../../etc/passwd')).toBe(path.join(dir, 'passwd.json'))
+    expect(safeExportPath('/tmp/ud', '/Users/panshi/.ssh/id_rsa')).toBe(path.join(dir, 'id_rsa.json'))
+    expect(safeExportPath('/tmp/ud', '')).toBe(path.join(dir, FALLBACK_NAME))
+    expect(safeExportPath('/tmp/ud', '..')).toBe(path.join(dir, FALLBACK_NAME))
+  })
+
+  it('主进程两个导出 handler 都用钉定目录，并在弹框前把目录建好', () => {
+    // 目录不存在时对话框会回落到系统记忆的目录（可能落在云盘托管目录），所以必须先 mkdir
+    expect(mainSource).toContain('const target = safeExportPath(app.getPath(\'userData\'), raw, fallback, ext)')
+    expect(mainSource).toContain('fs.mkdirSync(path.dirname(target), { recursive: true })')
+    const exportAt = mainSource.indexOf("ipcMain.handle('archive:export'")
+    const exportBlock = mainSource.slice(exportAt, exportAt + 700)
+    expect(exportBlock).toContain('defaultPath: exportTarget(payload?.suggestedName)')
+    const reportAt = mainSource.indexOf("ipcMain.handle('report:export'")
+    const reportBlock = mainSource.slice(reportAt, reportAt + 900)
+    expect(reportBlock).toContain("defaultPath: exportTarget(payload?.suggestedName, '择日复核报告.html', 'html')")
+    // 两个 handler 都不再把裸文件名交给系统（裸文件名时目录由系统记忆决定）
+    expect(mainSource).not.toMatch(/defaultPath:\s*safeExportName\(/)
   })
 })

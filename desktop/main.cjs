@@ -2,7 +2,7 @@ const { app, BrowserWindow, Menu, dialog, ipcMain, screen } = require('electron'
 const fs = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
-const { safeExportName } = require('./paths.cjs')
+const { safeExportPath } = require('./paths.cjs')
 
 const DEV_SERVER = process.env.DESKTOP_DEV_SERVER
 const isMac = process.platform === 'darwin'
@@ -37,6 +37,18 @@ function luanTouFile(id) {
     throw new Error('标注层 id 非法')
   }
   return path.join(app.getPath('userData'), 'luantou', `${id}.json`)
+}
+
+/**
+ * 导出对话框的默认落盘位置：`userData/exports/` 下的建议文件名。
+ *
+ * 目录钉在本机应用数据目录，不交给系统记忆（系统记忆可能落在云盘托管目录）。
+ * 目录必须先建好：默认目录不存在时对话框会回落到系统记忆的目录。
+ */
+function exportTarget(raw, fallback, ext) {
+  const target = safeExportPath(app.getPath('userData'), raw, fallback, ext)
+  fs.mkdirSync(path.dirname(target), { recursive: true })
+  return target
 }
 
 /**
@@ -184,8 +196,8 @@ function registerIpc() {
     }
     const target = await dialog.showSaveDialog({
       title: '导出档案',
-      // 只取文件名部分：渲染进程不能决定落盘目录，避免 ../ 或绝对路径越界
-      defaultPath: safeExportName(payload?.suggestedName),
+      // 目录钉在 userData/exports；文件名仍只取名字部分，渲染进程决定不了落盘目录
+      defaultPath: exportTarget(payload?.suggestedName),
       filters: [{ name: 'JSON', extensions: ['json'] }],
     })
     if (target.canceled || !target.filePath) return { ok: false }
@@ -237,7 +249,7 @@ function registerIpc() {
     }
     const target = await dialog.showSaveDialog({
       title: '导出报告',
-      defaultPath: safeExportName(payload?.suggestedName, '择日复核报告.html', 'html'),
+      defaultPath: exportTarget(payload?.suggestedName, '择日复核报告.html', 'html'),
       filters: [{ name: 'HTML', extensions: ['html'] }],
     })
     if (target.canceled || !target.filePath) return { ok: false }
