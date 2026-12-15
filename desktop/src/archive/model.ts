@@ -103,9 +103,20 @@ export function makeArchiveId(): string {
   return `w_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
 }
 
+/**
+ * JSON 深拷贝成普通对象。
+ *
+ * 桌面端的 `state`、档案列表与图层都是 Vue reactive 代理，`structuredClone`（也就是
+ * `ipcRenderer.invoke` 对入参做的事）遇到代理会抛 DataCloneError；浏览器预览走
+ * `JSON.stringify` 所以看不出来，只有真机暴露。进 IPC 之前一律过这里。
+ */
+export function plainClone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T
+}
+
 /** JSON 深拷贝：`state` 是 Vue reactive 代理，structuredClone 会抛 DataCloneError。 */
 export function cloneState(state: WorkbenchState): WorkbenchState {
-  return JSON.parse(JSON.stringify(state)) as WorkbenchState
+  return plainClone(state)
 }
 
 export function createArchive(state: WorkbenchState, title?: string): WorkbenchArchive {

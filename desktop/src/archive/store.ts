@@ -24,6 +24,7 @@ import {
   createArchive,
   defaultTitle,
   migrateWorkbenchArchives,
+  plainClone,
   workbenchInputHash,
   type WorkbenchArchive,
 } from './model'
@@ -79,7 +80,8 @@ async function writeRaw(list: WorkbenchArchive[]): Promise<void> {
   }
   const desktop = bridge()
   if (desktop) {
-    await desktop.saveArchives(list)
+    // 列表里的旧档案是 Vue reactive 代理，过不了 IPC 的结构化克隆（真机会抛 DataCloneError）
+    await desktop.saveArchives(plainClone(list))
     return
   }
   localStorage.setItem(BROWSER_STORAGE_KEY, JSON.stringify(list))
@@ -293,7 +295,8 @@ async function exportOne(id: string): Promise<string | null> {
   errorMessage.value = ''
   try {
     const result = await desktop.exportArchives({
-      data: target,
+      // 同 writeRaw：`target` 取自响应式列表，进 IPC 前必须变成普通对象
+      data: plainClone(target),
       suggestedName: `${target.title}.json`,
     })
     return result.ok ? (result.file ?? null) : null

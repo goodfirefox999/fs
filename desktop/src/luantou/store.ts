@@ -173,7 +173,8 @@ async function save(): Promise<boolean> {
     await serialize(async () => {
       const desktop = bridge()
       if (desktop?.saveLuanTou) {
-        await desktop.saveLuanTou(current.archiveId, current)
+        // 图层是 Vue reactive 代理，过不了 IPC 的结构化克隆（真机会抛 DataCloneError）
+        await desktop.saveLuanTou(current.archiveId, cloneLayer(current))
       } else {
         localStorage.setItem(browserKey(current.archiveId), JSON.stringify(current))
       }
