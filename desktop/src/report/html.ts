@@ -25,6 +25,8 @@ export interface ReportMeta {
   windowNote?: string
   /** 当前口径一行（三端同源同文案，由 `kouJingLine` 给出） */
   kouJing?: string
+  /** 年盘取年来源（按日期立春归属年，由 `annualSourceNote` 给出） */
+  annualNote?: string
   /** 与上次保存档案的归因（可选；无档案时不渲染该节） */
   attribution?: { kind: string; narrative: string } | null
 }
@@ -140,6 +142,7 @@ export function renderReportHtml(evaluation: DayEvaluation, meta: ReportMeta): s
           : ''
       }
       ${meta.kouJing ? `<tr><th>当前口径</th><td>${escapeHtml(meta.kouJing)}</td></tr>` : ''}
+      ${meta.annualNote ? `<tr><th>年盘口径</th><td>${escapeHtml(meta.annualNote)}</td></tr>` : ''}
       ${pillarRows}
       <tr><th>建除 / 值神</th><td>${escapeHtml(facts.zhiXing)}日 · ${escapeHtml(facts.tianShen)}（${escapeHtml(facts.tianShenType)}${escapeHtml(facts.tianShenLuck)}）</td></tr>
       <tr><th>二十八宿</th><td>${escapeHtml(facts.xiu)}（${escapeHtml(facts.xiuLuck)}）</td></tr>

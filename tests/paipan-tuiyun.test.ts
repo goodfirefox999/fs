@@ -59,9 +59,14 @@ describe('跨运年：元运跟立春', () => {
     const feb = buildPaipanChart({ sittingDeg: 0, ...tuiYunInput({ active: true, year: 2024, month: 2 }) })
     expect(jan.period).toBe(8)
     expect(feb.period).toBe(9)
-    // 同一坐山、同一推运年份，流年盘相同；变的是元运与流月
-    expect(jan.annual.year).toBe(2024)
+    // 年盘与元运同按立春归属年：2024 年 1 月归 2023 癸卯年，2 月归 2024 甲辰年
+    expect(jan.annual.year).toBe(2023)
+    expect(jan.annual.yearGanZhi).toBe('癸卯')
+    expect(jan.annual.centerStar).toBe(4)
+    expect(jan.annual.sanShaDirection).toBe('西（申酉戌）')
     expect(feb.annual.year).toBe(2024)
+    expect(feb.annual.yearGanZhi).toBe('甲辰')
+    expect(feb.annual.centerStar).toBe(3)
     expect(jan.chart.palaces.map((p) => p.yun)).not.toEqual(feb.chart.palaces.map((p) => p.yun))
   })
 

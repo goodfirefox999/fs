@@ -126,10 +126,15 @@ describe('盘面格按层取数', () => {
 })
 
 describe('排盘盘面装配', () => {
-  it('带用事日期：元运按立春归属年，流年/流月按用事年与该日期', () => {
+  it('带用事日期：元运与年盘按立春归属年，流年/流月同源', () => {
     const result = buildPaipanChart({ sittingDeg: 0, year: 2024, asOfDate: '2024-02-03' })
     expect(result.period).toBe(8)
-    expect(result.annual.year).toBe(2024)
+    // 2024-02-03 尚未立春：归 2023 癸卯年（入中 4、三煞西），与八运/癸卯年丑月同源
+    expect(result.annual.year).toBe(2023)
+    expect(result.annual.yearGanZhi).toBe('癸卯')
+    expect(result.annual.centerStar).toBe(4)
+    expect(result.annual.sanShaDirection).toBe('西（申酉戌）')
+    expect(result.monthly?.monthGanZhi).toBe('乙丑')
     expect(result.monthly).toBeDefined()
     expect(result.chart.palaces.every((palace) => palace.annual !== undefined)).toBe(true)
     expect(result.chart.palaces.every((palace) => palace.monthly !== undefined)).toBe(true)

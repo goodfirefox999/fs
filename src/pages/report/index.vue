@@ -19,6 +19,7 @@ import { ANNUAL_COVERED_NOTE, annualRowsOf } from '@/core/engines/annualStars'
 import { BAZHAI_TABLE_HINT, buildBaZhaiTable } from '@/core/engines/bazhaiTable'
 import { ANALYSIS_NOTES } from '@/core/engines/analysisNotes'
 import { periodSourceNote } from '@/core/engines/xuankong'
+import { annualSourceNote } from '@/core/engines/feixing'
 import { kouJingLine } from '@/core/zeri/koujing'
 import { explainLinesOf } from '@/core/engines/explain'
 import { patternScopeOf, partitionPatternHits } from '@/core/engines/xuankongPatterns'
@@ -149,6 +150,18 @@ const kouJing = computed(() =>
 const periodNote = computed(() =>
   archive.value ? periodSourceNote(archive.value.eventYear, archive.value.asOfDate ?? null) : '',
 )
+/** 年盘取年来源：与元运同源，锚点落年内按日期立春归属年取（1 月立春前归上一年）。 */
+const annualNote = computed(() =>
+  archive.value ? annualSourceNote(archive.value.eventYear, archive.value.asOfDate ?? null) : '',
+)
+/** 报告头年份行：年盘归属年与档案用事年不同时如实标出，不把乙巳年写成丙午年。 */
+const annualHeadline = computed(() => {
+  const info = report.value?.annual
+  if (!info || !archive.value) return ''
+  return info.year === archive.value.eventYear
+    ? `${archive.value.eventYear} 年 · ${info.yearGanZhi}`
+    : `${archive.value.eventYear} 年 · 年盘 ${info.year} 年（${info.yearGanZhi}）`
+})
 
 /**
  * 九宫分层开关（A7）：纯呈现层，不进档案与哈希，重开恢复默认全显。
@@ -367,13 +380,14 @@ function verificationLabel(status: VerificationStatus) {
             </text>
           </view>
           <text class="report-sub">
-            {{ archive.eventYear }} 年 · {{ report.annual.yearGanZhi }} · {{ patternName }}
+            {{ annualHeadline }} · {{ patternName }}
           </text>
         </view>
 
         <view class="koujing-card">
           <text class="koujing-text">{{ kouJing }}</text>
           <text class="koujing-text">{{ periodNote }}</text>
+          <text class="koujing-text">{{ annualNote }}</text>
         </view>
 
         <scroll-view class="tabs" scroll-x :show-scrollbar="false">

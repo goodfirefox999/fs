@@ -6,13 +6,13 @@
  * 盘面数值一律来自既有引擎，这里只做装配，不重算、不改口径。
  */
 import type { AnnualInfo, MonthlyInfo, XuanKongChart, XuanKongPatternResult } from '../types'
-import { annualInfo, monthlyForDate } from '../engines/feixing'
+import { annualInfoForEvent, monthlyForDate } from '../engines/feixing'
 import { buildXuanKong, periodForEvent, type WuHuangPolicy } from '../engines/xuankong'
 import { detectXuanKongPatterns } from '../engines/xuankongPatterns'
 
 export interface PaipanChartInput {
   sittingDeg: number
-  /** 用事年份：决定年盘与（无日期时的）元运 */
+  /** 用事年份：决定年盘与（无日期时的）元运的立春归属年 */
   year: number
   /**
    * 用事日期（YYYY-MM-DD，可选）：落在用事年内时元运按它的立春归属年取，
@@ -40,7 +40,7 @@ export function buildPaipanChart(input: PaipanChartInput): PaipanChart {
     sittingDeg: input.sittingDeg,
     wuHuangPolicy: input.wuHuangPolicy,
   })
-  const annual = annualInfo(input.year)
+  const annual = annualInfoForEvent(input.year, input.asOfDate)
   const inEventYear =
     Boolean(input.asOfDate) && Number((input.asOfDate as string).slice(0, 4)) === input.year
   const monthDate = input.monthlyDate ?? (inEventYear ? (input.asOfDate as string) : null)

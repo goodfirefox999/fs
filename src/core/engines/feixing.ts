@@ -4,6 +4,7 @@ import { GAN, ZHI, ZHI_CLASH } from '../constants/nayin60'
 import { SHAN_24_LIST, normalizeDeg } from '../constants/shan24'
 import {
   ganZhiOfYear,
+  liChunYearOfDate,
   monthBranchForDate,
   monthIndexFromZhi,
   parseYmd,
@@ -107,8 +108,7 @@ export function sanShaGradeOf(deg: number, refZhi: string): '正煞' | '傍煞' 
   return '正煞'
 }
 
-export function annualInfo(year: number): AnnualInfo {
-  const yearGanZhi = ganZhiOfYear(year)
+function buildAnnualInfo(year: number, yearGanZhi: string): AnnualInfo {
   const yearZhi = yearGanZhi.slice(1)
   const centerStar = annualCenter(year)
   const sanSha = sanShaOfZhi(yearZhi)
@@ -122,6 +122,45 @@ export function annualInfo(year: number): AnnualInfo {
     sanShaMountains: sanSha.branches,
     sanShaDirection: sanSha.direction,
   }
+}
+
+/**
+ * 按立春归属年年号取年盘（年干支、入中、太岁/岁破/三煞）。
+ *
+ * 参数 `year` 是立春归属年（如 2024 甲辰年），不是公历 1 月 1 日所在的年份；
+ * 有具体日期时用 `annualInfoForDate`/`annualInfoForEvent`，不要直接传公历年份。
+ */
+export function annualInfo(year: number): AnnualInfo {
+  return buildAnnualInfo(year, ganZhiOfYear(year))
+}
+
+/**
+ * 按日期的立春归属年取年盘，与年柱（`yearGanZhiForDate`）、玄空元运、流月同源：
+ * 立春当日及以后归当年，立春前归上一年（2024-02-03 癸卯、2024-02-04 甲辰）。
+ */
+export function annualInfoForDate(date: string): AnnualInfo {
+  const year = liChunYearOfDate(date)
+  return buildAnnualInfo(year, yearGanZhiForDate(date))
+}
+
+/**
+ * 用事年份 + 可选日期 → 年盘。
+ *
+ * 只有日期落在用事年内时才按日期的立春归属年取；否则（未提供具体日期，
+ * 或日期不在用事年内）退回按用事年号取，与 `periodForEvent` 同一边界口径。
+ */
+export function annualInfoForEvent(eventYear: number, eventDate?: string | null): AnnualInfo {
+  if (eventDate && Number(eventDate.slice(0, 4)) === eventYear) return annualInfoForDate(eventDate)
+  return annualInfo(eventYear)
+}
+
+/** 年盘取年来源说明：年盘按哪个日期/立春归属年取，必须写清不让读者猜。 */
+export function annualSourceNote(eventYear: number, eventDate?: string | null): string {
+  if (eventDate && Number(eventDate.slice(0, 4)) === eventYear) {
+    const year = liChunYearOfDate(eventDate)
+    return `流年紫白年盘：按 ${eventDate} 的立春归属年（${year} 年）取，为${ganZhiOfYear(year)}年。`
+  }
+  return `流年紫白年盘：用事年份 ${eventYear} 未提供该年内的具体日期，按年号取（${ganZhiOfYear(eventYear)}年），未做立春归属。`
 }
 
 const MONTH_CENTER: Record<'ZHENG' | 'MU' | 'SHENG', number[]> = {

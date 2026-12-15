@@ -17,7 +17,7 @@ import { buildInsights } from '../content'
 import { todayYmd } from '../utils/date'
 import { analyzeBaZhai } from './bazhai'
 import {
-  annualInfo,
+  annualInfoForEvent,
   isInSanShaSector,
   monthlyForDate,
 } from './feixing'
@@ -159,7 +159,8 @@ export function buildReport(archive: Archive, options: ReportOptions = {}): Repo
   // 元运跟立春口径：锚点落在用事年内时按锚点日的立春归属年取，否则按用事年号。
   const period = periodForEvent(archive.eventYear, anchor)
   const chart = buildXuanKong({ period, sittingDeg })
-  const annual = annualInfo(archive.eventYear)
+  // 年盘与元运、流月同源：锚点在用事年内时按锚点日的立春归属年取（1 月立春前归上一年）
+  const annual = annualInfoForEvent(archive.eventYear, anchor)
   // 档案只存 eventYear。锚点与事件不同年时，把锚点年的月盘叠到另一年的年盘上
   // 会得到两张互不匹配的盘，此时不提供月盘（页面显示为「—」）。
   const anchorYear = Number(anchor.slice(0, 4))

@@ -102,6 +102,14 @@ const PATTERN_TENDENCY: Record<PatternCode, Tendency> = {
 }
 
 /** 玄空飞星：元运山向格局。格局判词属该派主张，`warnings` 非空时要求人工复核。 */
+/** 兼向类型的中文可读标签（界面与导出口径文案不得露出内部枚举代码）。 */
+const JIAN_XIANG_LABELS: Record<string, string> = {
+  ZHENG: '正针不兼',
+  TONG_GONG: '同卦宫同阴阳（不替）',
+  YIN_YANG_JIAN: '阴阳互兼（用替卦）',
+  CHU_GUA: '出卦（必用替卦）',
+}
+
 export function adaptXuanKong(chart: XuanKongChart): PaipanSchoolResult {
   const source = paipanSourceOf('XUAN_KONG')
   const subRules: PaipanSubRule[] = [
@@ -125,7 +133,7 @@ export function adaptXuanKong(chart: XuanKongChart): PaipanSchoolResult {
       ruleId: 'XK_JIAN_XIANG',
       name: '兼向与替卦',
       verdict: chart.isJianXiang ? (chart.tiGuaUsed ? '兼向·已用替卦' : '兼向·同宫同阴阳不替') : '正针不兼',
-      reasons: [`兼向类型 ${chart.jianKind}`],
+      reasons: [`兼向类型 ${JIAN_XIANG_LABELS[chart.jianKind] ?? '按盘面判定'}`],
       source,
       needsHumanReview: chart.isJianXiang,
     },

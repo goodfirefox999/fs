@@ -23,6 +23,7 @@ import { renderWindowReportHtml } from './report/window'
 import { buildPaipanChart, buildPaipanReport } from '@core/paipan'
 import { DEFAULT_LAYERS, toggleLayer, type PalaceLayerId } from '@core/paipan/layers'
 import { kouJingLine } from '@core/zeri/koujing'
+import { annualSourceNote } from '@core/engines/feixing'
 import { applyStateTo, createState, toEvaluationInput, toQuery, type DayCell, type WorkbenchState } from './workbench'
 
 const state = createState()
@@ -266,6 +267,8 @@ async function exportReport() {
       attribution: diff.value,
       windowNote: `${state.startDate} 起 ${state.daysCount} 天`,
       kouJing: kouJing.value,
+      // 单日报告虽不画年盘，仍按所选日期写明年盘取年来源，避免与择日/报告口径脱节
+      annualNote: annualSourceNote(Number(evaluation.date.slice(0, 4)), evaluation.date),
     })
     const result = await bridge.exportReport({
       html,

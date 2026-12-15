@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { buildZeRi, categoryLabel } from '@/core/engines/zeri'
 import { evaluateDay } from '@/core/zeri/evaluate'
 import { kouJingLine, resolveCourseHour } from '@/core/zeri/koujing'
+import { annualSourceNote } from '@/core/engines/feixing'
 import { createState, toEvaluationInput, toQuery } from '@desktop/workbench'
 import { renderReportHtml } from '@desktop/report/html'
 import { renderWindowReportHtml } from '@desktop/report/window'
@@ -64,15 +65,19 @@ describe('导出复验：口径全开', () => {
     const evaluation = evaluateDay({ date, ...toEvaluationInput(state, date) })
 
     // 单日报告：口径行原样出现；结论与 evaluation 的仲裁结果一致
+    const annualNote = annualSourceNote(Number(date.slice(0, 4)), date)
     const dayHtml = renderReportHtml(evaluation, {
       generatedAt: '2026-12-15 00:00',
       taskLabel: categoryLabel(state.category),
       mountShan: state.mountShan,
       sittingDeg: state.sittingDeg,
       kouJing: line,
+      annualNote,
       windowNote: `${state.startDate} 起 ${state.daysCount} 天`,
     })
     expect(dayHtml).toContain(line)
+    expect(dayHtml).toContain('年盘口径')
+    expect(dayHtml).toContain(annualNote)
     expect(dayHtml).toContain(CONSENSUS_LABEL[evaluation.arbitration.consensus])
     expect(dayHtml).toContain(date)
     if (evaluation.dasha.rejected) expect(dayHtml).toContain('不进入五派评分')

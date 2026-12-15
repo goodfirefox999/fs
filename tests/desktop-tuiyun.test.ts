@@ -111,13 +111,18 @@ describe('推运联动', () => {
     expect(jan.schools.find((text) => text.startsWith('玄空飞星'))).toContain('8 运')
     expect(jan.notes[0]).toContain('2024-01-15')
     expect(jan.notes[0]).toContain('立春归属年（2023 年）')
+    // 年盘与元运同属 2023 癸卯年/八运，不再出现「2024 年（甲辰）」自相矛盾
+    const janFeiXing = jan.schools.find((text) => text.startsWith('流年紫白'))!
+    expect(janFeiXing).toContain('2023 年（癸卯）')
+    expect(janFeiXing).not.toContain('2024 年（甲辰）')
+    expect(jan.notes.some((note) => note.includes('按 2024-01-15 的立春归属年（2023 年）取'))).toBe(true)
 
     await setTuiYun(wrapper, 2024, 2)
     const feb = snapshot(wrapper)
     expect(feb.schools.find((text) => text.startsWith('玄空飞星'))).toContain('9 运')
     expect(feb.notes[0]).toContain('2024-02-15')
     expect(feb.notes[0]).toContain('立春归属年（2024 年）')
-    // 流年不变（都是 2024），变的是流月与元运
+    // 年盘随立春切换：2 月起归 2024 甲辰，变的是年盘、流月与元运
     expect(feb.cells).not.toEqual(jan.cells)
     expect(feb.schools.find((text) => text.startsWith('流年紫白'))).toContain('2024 年（甲辰）')
   })

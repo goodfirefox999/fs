@@ -8,7 +8,7 @@
 import type { BirthInfo, YinData } from '../types'
 import { resolveFenJin } from '../constants/fenjin120'
 import { analyzeBaZhai } from '../engines/bazhai'
-import { annualInfo } from '../engines/feixing'
+import { annualInfoForEvent, annualSourceNote } from '../engines/feixing'
 import { analyzeYinMatch } from '../engines/xianming'
 import { buildXuanKong, periodForEvent, periodSourceNote, type WuHuangPolicy } from '../engines/xuankong'
 import { adaptBaZhai, adaptFeiXing, adaptXianMing, adaptXuanKong } from './adapters'
@@ -53,7 +53,7 @@ export function buildPaipanReport(input: PaipanInput): PaipanReport {
         wuHuangPolicy: input.wuHuangPolicy,
       }),
     ),
-    adaptFeiXing(annualInfo(input.year)),
+    adaptFeiXing(annualInfoForEvent(input.year, input.asOfDate)),
     adaptXianMing(
       analyzeYinMatch(yinDataOf(input), input.mountShan, resolveFenJin(input.sittingDeg)),
     ),
@@ -70,6 +70,7 @@ export function buildPaipanReport(input: PaipanInput): PaipanReport {
       '四派回答的不是同一个问题：八宅问命宅配合、玄空问元运山向、紫白只出流年方位、仙命问亡命与分金。',
       '本页并列展示各派原始倾向，不做跨派合并，也不给统一吉凶结论。',
       periodSourceNote(input.year, input.asOfDate),
+      annualSourceNote(input.year, input.asOfDate),
       '所有条目均为传统规则整理，需实地勘测与专业复核；不替代结构安全、消防与规划判断。',
     ],
     needsHumanReview: schools.some((school) => school.needsHumanReview),
