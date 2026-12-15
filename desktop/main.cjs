@@ -439,6 +439,9 @@ function registerIpc() {
 function createWindow() {
   const bounds = loadWindowState()
   const indexFile = path.join(__dirname, '../dist-desktop/index.html')
+  // 窗口图标：程序自绘的罗盘（scripts/gen-icon.mjs）。打包后的 macOS 图标取自 bundle，
+  // 这里只影响开发态（electron desktop/main.cjs）与 Linux/Windows 窗口图标；文件不在就不设。
+  const windowIcon = path.join(__dirname, 'assets', 'icon.png')
   const win = new BrowserWindow({
     width: bounds.width,
     height: bounds.height,
@@ -448,6 +451,7 @@ function createWindow() {
     minHeight: 720,
     title: '居境罗盘',
     backgroundColor: '#FBF7EF',
+    icon: fs.existsSync(windowIcon) ? windowIcon : undefined,
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),

@@ -10,6 +10,8 @@ files:
   - desktop/preload.cjs
   # main.cjs 运行时要 require 它；漏了会在启动时直接 MODULE_NOT_FOUND
   - desktop/paths.cjs
+  # 窗口图标（开发态与打包后都读这一张；macOS 打包图标走下面的 mac.icon）
+  - desktop/assets/icon.png
   - dist-desktop/**
   # 桌面端运行时不 require 任何第三方包（main/preload 只用 electron 与 node 内置模块）；
   # 不排除会把小程序用的 uni-app 全家桶塞进 app.asar，体积从几 MB 涨到上百 MB。
@@ -20,6 +22,8 @@ mac:
   target:
     - dmg
     - zip
+  # 程序自绘的罗盘图标（scripts/gen-icon.mjs 生成，含 icns 全尺寸）
+  icon: desktop/assets/icon.icns
   # 当前仅自用、不分发，故不签名。对外分发前必须配置 Developer ID 并完成公证，
   # 否则 Gatekeeper 会直接拦截未签名的 dmg。
   identity: null
