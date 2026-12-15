@@ -1,6 +1,11 @@
 import { defineStore } from 'pinia'
 import type { Archive, SceneMode } from '@/core/types'
-import { ARCHIVE_SCHEMA_VERSION, inputHashOf, migrateArchives } from '@/core/archive'
+import {
+  ARCHIVE_SCHEMA_VERSION,
+  inputHashOf,
+  migrateArchives,
+  normalizeArchiveKouJing,
+} from '@/core/archive'
 import { RULE_PACK_VERSION } from '@/core/zeri/version'
 import { periodForEvent } from '@/core/engines/xuankong'
 import { todayYmd } from '@/core/utils/date'
@@ -78,8 +83,10 @@ export const useArchiveStore = defineStore('archive', {
       // 报告锚点在新建时定下，之后改输入也不动：它是「这份档案的结论从哪一天起算」，
       // 跟着创建日走，这样同一份档案在任何一天打开都是同一份结论。
       const asOfDate = todayYmd()
+      // 口径字段先归一：缺省补现行默认值，非法值直接报错，不让它进哈希与结论
+      const withKouJing = normalizeArchiveKouJing({ ...input }) as ArchiveInput
       const base = {
-        ...input,
+        ...withKouJing,
         id: makeId(),
         period: periodForEvent(input.eventYear, asOfDate) as Archive['period'],
         createdAt: now,
@@ -112,7 +119,8 @@ export const useArchiveStore = defineStore('archive', {
         schemaVersion: ARCHIVE_SCHEMA_VERSION,
         rulePackVersion: RULE_PACK_VERSION,
       }
-      const anchored: Archive = { ...merged, asOfDate }
+      // 口径字段在这里归一：patch 里的非法值直接抛错，调用方必须回滚界面上的显示
+      const anchored = normalizeArchiveKouJing({ ...merged, asOfDate }) as unknown as Archive
       // 放在最后算，外部即使传了 inputHash 也不会污染
       const next: Archive = { ...anchored, inputHash: inputHashOf(anchored) }
       this.archives.splice(index, 1, next)

@@ -166,15 +166,18 @@ npm run content   # 重新生成 cloudfunctions/getReportContent/content/shuangx
 
 数据层在 `src/core/archive/`，三端（小程序 / H5 / Electron）共用，不碰 UI 与 IPC。
 
-**当前 `ARCHIVE_SCHEMA_VERSION = 3`。**
+**当前 `ARCHIVE_SCHEMA_VERSION = 4`。**
 
 | 版本 | 变更 | 迁移 |
 | --- | --- | --- |
 | v1 | 裸档案，有 `schemaVersion: 1`，无输入哈希、无规则包版本 | — |
 | v2 | 新增 `inputHash` 与 `rulePackVersion`，使跨版本对比可归因 | `1 → 2` 补算两项 |
 | v3 | 新增 `asOfDate`（报告锚点：择日起点与月盘所属月以它为准，不再读「今天」），并纳入 inputHash | `2 → 3` 用 `createdAt` 的 **UTC** 日期回填（与机器时区无关）并重算 inputHash |
+| v4 | 新增判定边界口径 `hourClock` / `lateZiMode` / `trueSolarMode`（缺省＝现行口径），只有偏离默认才进 inputHash | `3 → 4` 补默认值并重算 inputHash；默认档案的哈希与 v3 逐字节相同 |
 
-- **`inputHash` 算法固定为** `sha256(canonicalize({ mode, eventYear, reading, yang, yin, asOfDate }))`，
+- **`inputHash` 算法固定为** `sha256(canonicalize(inputPayload(archive)))`，其中 payload 为
+  `{ mode, eventYear, reading, yang, yin, asOfDate }`，外加**仅在偏离现行默认值时**才出现的
+  `hourClock` / `lateZiMode` / `trueSolarMode`（与桌面工作台档案同一纪律），
   写死在 `core/archive/schema.ts`。换算法等于换哈希语义，必须同时升 `ARCHIVE_SCHEMA_VERSION`
   并在迁移里重算，否则跨版本 diff 会把「算法变了」误报成「输入变了」。
 - 刻意排除 `id` / `title` / `createdAt` / `updatedAt`：改备注不该让哈希变。
@@ -188,8 +191,15 @@ npm run content   # 重新生成 cloudfunctions/getReportContent/content/shuangx
   每步必须推进版本，否则抛错而非死循环。
 - 批量迁移时单条失败不拖垮其余，`migrateArchives()` 返回 `failed` 明细；
   `archiveStore.hydrate()` 在有失败项时**不回写**，避免用可读子集覆盖用户原始档案。
-- 固定样本：`tests/fixtures/archive-v1.json`（历史）、`archive-v2.json`（历史）、`archive-v3.json`（当前），
-  测试断言 v1 直迁与 v2 再迁都和 v3 样本逐字段相等。
+- 固定样本：`tests/fixtures/archive-v1.json`（历史）、`archive-v2.json`（历史）、`archive-v3.json`（历史）、
+  `archive-v4.json`（当前），测试断言 v1 直迁与 v2 再迁都和 v4 样本逐字段相等。
+- **口径字段（v4）**：读档一律过 `normalizeArchiveKouJing()`——缺省补现行默认值（未提供 / 归当日 / 不按），
+  取值非法直接抛错进失败清单，不静默降级；已是 v4 的档案同样要过这一关。
+- **两端档案不同构，不硬凑互通**：小程序 `Archive` 是「一处房产 / 一座纪念地」（`mode` / `eventYear` /
+  `reading` / `yang` / `yin` / `asOfDate`），桌面工作台档案是「一次择日查询」（用事、坐山、扫描窗口、
+  严格度开关）。两边只有口径三字段 `hourClock` / `lateZiMode` / `trueSolarMode` 同名同义、默认值与枚举取值相同，
+  同一组取值在两端得到同一口径行与同一时辰解析（`tests/archive-koujing.test.ts` 钉住）；
+  除此之外字段名与哈希 payload 都不同，两个 `inputHash` 互不可校验、不可混用。
 - **报告锚点 `asOfDate`**：报告里的择日预览起点与月盘所属月读档案自己的锚点，不读系统时间。
   否则同一份档案隔天打开结论会变而 inputHash 没变，`attributeDiff()` 只能判 `unstable`——
   归因功能被自己的时间依赖反复触发。新建时写入当天，之后改输入也不动；
@@ -230,6 +240,8 @@ npm run content   # 重新生成 cloudfunctions/getReportContent/content/shuangx
   玄空元运与年柱同源：择日逐日按日课日期的立春归属年取（2024 立春前八运、立春后九运），
   排盘与报告在用事年内有具体日期时按该日期取，只有用事年号时按年号取并写明来源。
   口径行由 `kouJingLine()` 一处给出，择日页、报告页、桌面排盘与窗口/单日导出共用同一文案。
+  两端都按档案存：小程序 `Archive`（v4）与桌面工作台档案（v3）各自保存同名的三个字段，
+  择日页与报告页读档案口径、改动即时写回；无档案时用代码级默认值并明示来源。
 - 天星包固定 `PARTIAL`：太阳视黄经实测与 Swiss Ephemeris 最大偏差 0.014°，未达自设 0.01° 门槛，故公布误差界、宿界 0.03° 内要求复核，太阴与五星四余不下结论。
 - 所有规则 `verification_status` 恒为 `unverified`（类型层面禁止代码写入 `verified_by_human`），`tests/schools.test.ts` 有守卫用例。
 - **验证强度分层**（详见 [`docs/ZERI-AUDIT-2026-11-02.md`](docs/ZERI-AUDIT-2026-11-02.md)）：

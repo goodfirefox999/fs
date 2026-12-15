@@ -98,6 +98,15 @@ export interface BaseArchive {
    * 它影响结论，所以参与 inputHash。
    */
   asOfDate?: string
+  /**
+   * 判定边界口径（v4 起）：晚子时归属、真太阳时是否参与日/时柱、日课钟表时刻。
+   *
+   * 缺省即现行口径（归当日 / 不按 / 未提供），与桌面工作台档案同名字段同义；
+   * 只有偏离默认值才进 inputHash。取值非法时读档直接报错，不静默降级。
+   */
+  hourClock?: string
+  lateZiMode?: LateZiMode
+  trueSolarMode?: TrueSolarMode
 }
 
 export type Archive = BaseArchive & {

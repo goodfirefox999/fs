@@ -89,6 +89,10 @@ export function zeriQueryForArchive(
     sittingDeg: sittingDeg,
     eventYear: archive.eventYear,
     incomingDragon: archive.mode === 'YIN' ? archive.yin?.incomingDragon ?? null : null,
+    // 口径按档案存：报告页的择日预览与择日页读同一份口径，缺省即现行默认值
+    hourClock: archive.hourClock || null,
+    lateZiMode: archive.lateZiMode ?? 'SAME_DAY',
+    trueSolarMode: archive.trueSolarMode ?? 'OFF',
     // 留空＝未提供：天星按东经 120°、吉时不换算钟表时间
     longitudeDeg,
   }

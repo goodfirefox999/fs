@@ -14,6 +14,7 @@
 
 import type { Archive } from '../types'
 import { ymdUtcOf } from '../utils/date'
+import { LATE_ZI_MODES, TRUE_SOLAR_MODES, parseHourClock } from '../zeri/koujing'
 import { LEGACY_RULE_PACK_VERSION } from '../zeri/version'
 import { ARCHIVE_SCHEMA_VERSION, LEGACY_ARCHIVE_SCHEMA_VERSION, inputHashOf } from './schema'
 
@@ -29,6 +30,62 @@ export class ArchiveMigrationError extends Error {
 
 type RawArchive = Record<string, unknown>
 type Migration = (archive: RawArchive) => RawArchive
+
+function pickKouJingEnum<T extends string>(
+  value: unknown,
+  allowed: readonly T[],
+  fallback: T,
+  label: string,
+  fromVersion?: number,
+): T {
+  if (value === undefined || value === null || value === '') return fallback
+  if (typeof value === 'string' && (allowed as readonly string[]).includes(value)) return value as T
+  throw new ArchiveMigrationError(`${label}非法：${JSON.stringify(value)}`, fromVersion)
+}
+
+/**
+ * 口径字段归一：缺省补现行默认值；取值非法一律抛错，不静默降级。
+ *
+ * 「填错了」与「没填」不是一回事：把非法口径悄悄改成默认值，档案读出来能跑，
+ * 但结论已经按另一套口径算过，用户无从察觉。
+ */
+export function normalizeArchiveKouJing(raw: RawArchive, fromVersion?: number): RawArchive {
+  const out: RawArchive = { ...raw }
+  const clock = raw.hourClock
+  if (clock === undefined || clock === null || clock === '') {
+    out.hourClock = ''
+  } else if (typeof clock !== 'string') {
+    throw new ArchiveMigrationError(
+      `日课钟表时刻必须是字符串：${JSON.stringify(clock)}`,
+      fromVersion,
+    )
+  } else {
+    try {
+      parseHourClock(clock)
+    } catch (error) {
+      throw new ArchiveMigrationError(
+        error instanceof Error ? error.message : String(error),
+        fromVersion,
+      )
+    }
+    out.hourClock = clock.trim()
+  }
+  out.lateZiMode = pickKouJingEnum(
+    raw.lateZiMode,
+    LATE_ZI_MODES,
+    'SAME_DAY',
+    '晚子时口径',
+    fromVersion,
+  )
+  out.trueSolarMode = pickKouJingEnum(
+    raw.trueSolarMode,
+    TRUE_SOLAR_MODES,
+    'OFF',
+    '真太阳时口径',
+    fromVersion,
+  )
+  return out
+}
 
 /**
  * 迁移表：键是**起始版本**，值把档案升到 `起始版本 + 1`。
@@ -77,6 +134,21 @@ export const MIGRATIONS: Record<number, Migration> = {
       schemaVersion: 3,
     }
   },
+  /**
+   * v3 → v4：补判定边界口径（晚子时 / 真太阳时 / 日课钟表时刻）并重算 `inputHash`。
+   *
+   * 缺省即现行口径（未提供 / 归当日 / 不按），默认值不进 payload，
+   * 所以默认档案迁移后的哈希与 v3 逐字节相同；只有偏离默认的口径才改变哈希。
+   * 取值非法直接抛错，不降级成默认值。
+   */
+  3: (archive) => {
+    const next = normalizeArchiveKouJing(archive, 3)
+    return {
+      ...next,
+      inputHash: inputHashOf(next as unknown as Archive),
+      schemaVersion: 4,
+    }
+  },
 }
 
 function readVersion(raw: RawArchive): number {
@@ -122,7 +194,8 @@ export function migrateArchive(raw: unknown): Archive {
     version = nextVersion
   }
 
-  return current as unknown as Archive
+  // 已是当前版本的档案同样要过口径校验：外部导入或手工改坏的存档不得静默降级。
+  return normalizeArchiveKouJing(current, version) as unknown as Archive
 }
 
 export interface MigrateBatchResult {

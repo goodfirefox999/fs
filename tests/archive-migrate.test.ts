@@ -8,6 +8,7 @@ import {
   attributeDiff,
   canonicalize,
   inputHashOf,
+  inputPayload,
   migrateArchive,
   migrateArchives,
   sha256Hex,
@@ -118,7 +119,7 @@ describe('inputHash：只覆盖影响结论的字段', () => {
 describe('迁移链', () => {
   const v1 = readFixture('archive-v1.json')
 
-  it('v1 → v3 补出 rulePackVersion、inputHash 与 asOfDate', () => {
+  it('v1 → v4 补出 rulePackVersion、inputHash、asOfDate 与口径默认值', () => {
     const migrated = migrateArchive(v1)
     expect(migrated.schemaVersion).toBe(ARCHIVE_SCHEMA_VERSION)
     expect(migrated.rulePackVersion).toBe(LEGACY_RULE_PACK_VERSION)
@@ -126,15 +127,22 @@ describe('迁移链', () => {
     expect(migrated.inputHash).toBe(inputHashOf(migrated))
     // createdAt=1767225600000 是 2026-01-01T00:00:00Z；回填取 UTC 日期，与机器时区无关
     expect(migrated.asOfDate).toBe('2026-01-01')
+    expect(migrated.hourClock).toBe('')
+    expect(migrated.lateZiMode).toBe('SAME_DAY')
+    expect(migrated.trueSolarMode).toBe('OFF')
   })
 
-  it('v2 样本 → v3：已有字段原样保留，只多锚点并重算 hash', () => {
+  it('v2 样本 → v4：已有字段原样保留，只多锚点与口径默认值并重算 hash', () => {
     const v2 = readFixture('archive-v2.json')
-    const v3 = migrateArchive(v2)
-    const { asOfDate, schemaVersion, inputHash, ...rest } = v3
-    const { schemaVersion: _v, inputHash: _h, ...v2Rest } = v2 as typeof v3
+    const migrated = migrateArchive(v2)
+    const { asOfDate, schemaVersion, inputHash, hourClock, lateZiMode, trueSolarMode, ...rest } =
+      migrated
+    const { schemaVersion: _v, inputHash: _h, ...v2Rest } = v2 as typeof migrated
     expect(schemaVersion).toBe(ARCHIVE_SCHEMA_VERSION)
     expect(asOfDate).toBe('2026-01-01')
+    expect(hourClock).toBe('')
+    expect(lateZiMode).toBe('SAME_DAY')
+    expect(trueSolarMode).toBe('OFF')
     // INPUT_FIELDS 多了 asOfDate，旧 hash 必须被替换，否则之后每次对比都误报「输入变了」
     expect(inputHash).not.toBe((v2 as { inputHash: string }).inputHash)
     expect(rest).toEqual(v2Rest)
@@ -181,8 +189,8 @@ describe('迁移链', () => {
     expect(migrateArchives(null)).toEqual({ archives: [], failed: [] })
   })
 
-  it('与固定样本 archive-v3.json 完全一致（v1 直迁与经 v2 再迁是同一结果）', () => {
-    const expected = readFixture('archive-v3.json')
+  it('与固定样本 archive-v4.json 完全一致（v1 直迁与经 v2 再迁是同一结果）', () => {
+    const expected = readFixture('archive-v4.json')
     expect(migrateArchive(v1)).toEqual(expected)
     // v2 是曾落盘过的历史版本，必须能从它单独升上来
     expect(migrateArchive(readFixture('archive-v2.json'))).toEqual(expected)
@@ -206,6 +214,81 @@ describe('迁移链', () => {
     const withUndefined = { ...(v1 as Record<string, unknown>), yang: undefined }
     const overIpc = migrateArchive(JSON.parse(JSON.stringify(withUndefined)))
     expect(overIpc.inputHash).toBe(migrateArchive(v1).inputHash)
+  })
+})
+
+describe('口径字段（v4）：默认不进哈希、偏离才进、非法拒绝', () => {
+  const v3 = readFixture('archive-v3.json') as Record<string, unknown>
+  const v4 = readFixture('archive-v4.json') as Record<string, unknown>
+
+  it('v3 样本 → v4：只多三个口径默认值，哈希与 v3 逐字节相同', () => {
+    const migrated = migrateArchive(v3)
+    expect(migrated.schemaVersion).toBe(4)
+    expect(migrated.hourClock).toBe('')
+    expect(migrated.lateZiMode).toBe('SAME_DAY')
+    expect(migrated.trueSolarMode).toBe('OFF')
+    expect(migrated.inputHash).toBe(v3.inputHash)
+    expect(migrated.inputHash).toBe(inputHashOf(migrated))
+    const {
+      hourClock: _c,
+      lateZiMode: _l,
+      trueSolarMode: _t,
+      schemaVersion: _s,
+      ...rest
+    } = migrated
+    const { schemaVersion: _v3, ...v3Rest } = v3
+    expect(rest).toEqual(v3Rest)
+  })
+
+  it('默认口径的 payload 不含口径字段', () => {
+    const payload = inputPayload(migrateArchive(v3) as never) as Record<string, unknown>
+    expect(payload.hourClock).toBeUndefined()
+    expect(payload.lateZiMode).toBeUndefined()
+    expect(payload.trueSolarMode).toBeUndefined()
+  })
+
+  it('偏离默认口径才进 payload：哈希变，恢复默认后回到原哈希', () => {
+    const base = migrateArchive(v3)
+    const original = base.inputHash
+    const withLateZi = { ...base, lateZiMode: 'NEXT_DAY' }
+    expect(inputHashOf(withLateZi as never)).not.toBe(original)
+    const withSolar = { ...base, trueSolarMode: 'HOUR_ONLY' }
+    expect(inputHashOf(withSolar as never)).not.toBe(original)
+    const withClock = { ...base, hourClock: '23:30' }
+    expect(inputHashOf(withClock as never)).not.toBe(original)
+    const back = { ...withClock, hourClock: '' }
+    expect(inputHashOf(back as never)).toBe(original)
+  })
+
+  it('非法口径值一律报错，不静默降级（v3 与 v4 档案都拦）', () => {
+    for (const version of [3, 4]) {
+      const base = { ...v3, schemaVersion: version }
+      expect(() => migrateArchive({ ...base, lateZiMode: 'WHATEVER' }), `v${version} 晚子时`).toThrow(
+        /晚子时口径非法/,
+      )
+      expect(() => migrateArchive({ ...base, trueSolarMode: 'YES' }), `v${version} 真太阳时`).toThrow(
+        /真太阳时口径非法/,
+      )
+      expect(() => migrateArchive({ ...base, hourClock: '25:00' }), `v${version} 钟表时刻`).toThrow(
+        /钟表时刻/,
+      )
+      expect(() => migrateArchive({ ...base, hourClock: 2330 }), `v${version} 钟表时刻类型`).toThrow(
+        /钟表时刻/,
+      )
+    }
+  })
+
+  it('v4 档案缺口径字段时补默认值，其余字段与哈希不动', () => {
+    const { hourClock: _c, lateZiMode: _l, trueSolarMode: _t, ...withoutKouJing } = v4
+    const migrated = migrateArchive(withoutKouJing)
+    expect(migrated.hourClock).toBe('')
+    expect(migrated.lateZiMode).toBe('SAME_DAY')
+    expect(migrated.trueSolarMode).toBe('OFF')
+    expect(migrated.inputHash).toBe(v4.inputHash)
+  })
+
+  it('更高版本被拒绝（v5）', () => {
+    expect(() => migrateArchive({ ...v4, schemaVersion: 5 })).toThrow(/更高版本/)
   })
 })
 

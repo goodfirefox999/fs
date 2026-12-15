@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { onLoad, onUnload } from '@dcloudio/uni-app'
-import type { LateZiMode, TrueSolarMode, ZeRiCategory, ZeRiItem, ZeRiResult } from '@/core/types'
+import type {
+  Archive,
+  LateZiMode,
+  TrueSolarMode,
+  ZeRiCategory,
+  ZeRiItem,
+  ZeRiResult,
+} from '@/core/types'
 import { BEHAVIOR_LABELS } from '@/core/constants/xieji'
 import { ZHI } from '@/core/constants/nayin60'
 import { buildZeRi, mergeZeRiResults, schoolTendencyLabel } from '@/core/engines/zeri'
@@ -58,11 +65,11 @@ const showAllRejections = ref(false)
 const showAllExcluded = ref(false)
 const notesOpen = ref(false)
 const hourBranch = ref('')
-/** 日课钟表时刻（HH:mm）；空串＝未提供，两个口径开关都不生效 */
+/** 日课钟表时刻（HH:mm）；空串＝未提供，两个口径开关都不生效。跟随当前档案 */
 const hourClock = ref('')
-/** 晚子时归属口径；默认归当日（现行） */
+/** 晚子时归属口径；默认归当日（现行）。跟随当前档案 */
 const lateZiMode = ref<LateZiMode>('SAME_DAY')
-/** 真太阳时是否参与日/时柱；默认不按（现行） */
+/** 真太阳时是否参与日/时柱；默认不按（现行）。跟随当前档案 */
 const trueSolarMode = ref<TrueSolarMode>('OFF')
 const sanShaMode = ref<'year' | 'year_month' | 'all'>('year_month')
 const chongSangMode = ref<'reject' | 'warn'>('reject')
@@ -118,6 +125,12 @@ const orbitChars = ZHI.slice(0, 12)
 
 const archive = computed(() => archiveStore.getById(archiveId.value))
 const archiveOptions = computed(() => archiveStore.sorted)
+/** 口径来源：有关联档案时读档案，没有时用代码级默认值——两种情况都必须明示。 */
+const kouJingSource = computed(() =>
+  archive.value
+    ? `口径来源：当前档案「${archive.value.title}」，改动即时写回档案`
+    : '口径来源：代码级默认值（未关联档案）',
+)
 const archiveIndex = computed(() =>
   Math.max(0, archiveOptions.value.findIndex((item) => item.id === archiveId.value))
 )
@@ -171,6 +184,7 @@ onLoad((query) => {
   archiveId.value = String(query?.id ?? '') || archiveStore.currentId || ''
   if (!archiveId.value) archiveId.value = archiveStore.sorted[0]?.id ?? ''
   if (archive.value) category.value = zeriCategoryOf(archive.value)
+  syncKouJing(archive.value)
   if (archiveId.value) run()
 })
 
@@ -281,7 +295,35 @@ function pickArchive(event: { detail: { value: number | string } }) {
   archiveId.value = item.id
   archiveStore.setCurrent(item.id)
   category.value = zeriCategoryOf(item)
+  syncKouJing(item)
   scheduleRun(20)
+}
+
+/** 口径跟随当前档案：读档时取档案里的口径，缺省即现行默认值。 */
+function syncKouJing(item?: Archive) {
+  hourClock.value = item?.hourClock ?? ''
+  lateZiMode.value = item?.lateZiMode ?? 'SAME_DAY'
+  trueSolarMode.value = item?.trueSolarMode ?? 'OFF'
+}
+
+/** 口径改动写回档案；写不进去就回滚界面，不让未落盘的口径参与计算。 */
+function persistKouJing() {
+  const item = archive.value
+  if (!item) return
+  try {
+    const saved = archiveStore.update(item.id, {
+      hourClock: hourClock.value,
+      lateZiMode: lateZiMode.value,
+      trueSolarMode: trueSolarMode.value,
+    })
+    if (!saved) throw new Error('档案已不存在，口径未保存')
+  } catch (error) {
+    uni.showToast({
+      title: error instanceof Error ? error.message : '口径保存失败',
+      icon: 'none',
+    })
+    syncKouJing(item)
+  }
 }
 
 function chooseCategory(value: ZeRiCategory) {
@@ -308,23 +350,27 @@ function pickHour(event: { detail: { value: number | string } }) {
 /** 日课钟表时刻：填了之后时支按时辰推算，hourBranch 不再参与。 */
 function pickClock(event: { detail: { value: string } }) {
   hourClock.value = String(event.detail.value ?? '')
+  persistKouJing()
   scheduleRun()
 }
 
 function clearClock() {
   hourClock.value = ''
+  persistKouJing()
   scheduleRun()
 }
 
 function setLateZi(value: LateZiMode) {
   if (lateZiMode.value === value) return
   lateZiMode.value = value
+  persistKouJing()
   scheduleRun()
 }
 
 function setTrueSolar(value: TrueSolarMode) {
   if (trueSolarMode.value === value) return
   trueSolarMode.value = value
+  persistKouJing()
   scheduleRun()
 }
 
@@ -521,6 +567,10 @@ function createArchive() {
         <text class="empty-copy">
           择日需要坐山、朝向与家人信息。建立档案后，本页会自动带入方位与生肖条件。
         </text>
+        <view class="koujing-line">
+          <text class="koujing-text">{{ kouJing }}</text>
+          <text class="koujing-source">{{ kouJingSource }}</text>
+        </view>
         <button class="primary-action" @click="createArchive">建立第一份档案</button>
       </view>
 
@@ -645,6 +695,7 @@ function createArchive() {
 
           <view class="koujing-line">
             <text class="koujing-text">{{ kouJing }}</text>
+            <text class="koujing-source">{{ kouJingSource }}</text>
           </view>
 
           <view v-if="advancedOpen" class="advanced-panel">
@@ -1851,6 +1902,19 @@ function createArchive() {
   border: 1rpx solid var(--line);
   border-radius: 12rpx;
   background: rgba(28, 26, 23, 0.025);
+}
+
+.empty-card .koujing-line {
+  width: 100%;
+  text-align: left;
+}
+
+.koujing-source {
+  display: block;
+  margin-top: 6rpx;
+  color: var(--muted);
+  font-size: 20rpx;
+  line-height: 1.55;
 }
 
 .koujing-text {

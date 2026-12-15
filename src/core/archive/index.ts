@@ -14,6 +14,7 @@ export {
   MIGRATIONS,
   migrateArchive,
   migrateArchives,
+  normalizeArchiveKouJing,
   type MigrateBatchResult,
 } from './migrate'
 export { attributeDiff, type DiffAttribution, type DiffKind, type EvaluationSnapshot } from './diff'

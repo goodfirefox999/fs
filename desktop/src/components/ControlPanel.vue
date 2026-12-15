@@ -138,7 +138,7 @@ function commitLongitude() {
 </script>
 
 <template>
-  <aside class="panel">
+  <aside class="panel scroll">
     <section class="card">
       <div class="card-title"><span>用事</span></div>
       <div class="cat-grid">
@@ -374,6 +374,8 @@ function commitLongitude() {
   gap: 12px;
   width: 336px;
   flex-shrink: 0;
+  /* 左栏超高时独立滚动（滚动条样式复用全局 .scroll）：顶部导航不滚出视口，右栏不受影响 */
+  max-height: 100%;
 }
 
 .cat-grid {

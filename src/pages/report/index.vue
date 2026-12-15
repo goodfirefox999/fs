@@ -121,10 +121,15 @@ const currentStage = computed(() =>
 
 /**
  * 当前口径一行：与择日页、桌面排盘与导出同源同文案。
- * 报告页的择日预览走 `zeriQueryForArchive`，两个口径开关都取现行默认值。
+ * 口径按档案存：报告页与择日页读同一份档案口径，缺省即现行默认值。
  */
 const kouJing = computed(() =>
-  kouJingLine({ longitudeDeg: appStore.settings.longitudeDeg }),
+  kouJingLine({
+    lateZiMode: archive.value?.lateZiMode ?? 'SAME_DAY',
+    trueSolarMode: archive.value?.trueSolarMode ?? 'OFF',
+    hourClock: archive.value?.hourClock || null,
+    longitudeDeg: appStore.settings.longitudeDeg,
+  }),
 )
 /** 元运来源：起运年份从哪来必须写清，不让读者猜。 */
 const periodNote = computed(() =>
