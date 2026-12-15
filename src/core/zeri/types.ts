@@ -179,13 +179,25 @@ export interface SchoolWeight {
   tendency: Tendency
 }
 
+/** 不计入合议票数的派别及原因（如天星派只算太阳、固定 PARTIAL）。 */
+export interface NonVoter {
+  school: SchoolId
+  reason: string
+}
+
 export interface ArbitrationResult {
   rejected: boolean
   /** 五派并列，缺失的派也要占位并说明原因 */
   schoolResults: SchoolResult[]
+  /**
+   * 合议倾向：只统计 `status === 'FULL'` 的派别，且要求严格过半；
+   * 未过半一律为 mixed。被排除日为 rejected，无完整派可判为 insufficient。
+   */
   consensus: 'favorable' | 'mixed' | 'unfavorable' | 'rejected' | 'insufficient'
   conflicts: SchoolConflict[]
   weights: SchoolWeight[]
-  /** 三派及以上 favorable 且无 reject */
+  /** 不计票的派别（PARTIAL / UNAVAILABLE）及原因；不进分母、不改 consensus */
+  nonVoters: NonVoter[]
+  /** 至少 3 个「已完整计算」的派判 favorable 且无 reject */
   consensusFavorable: boolean
 }

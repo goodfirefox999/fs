@@ -241,6 +241,37 @@ describe('真太阳时三选项（成都 104.1 跨日）', () => {
     expect(result.facts.pillars.hour?.branch).not.toBe('巳')
   })
 
+  it('只时柱按 + 真太阳时跨日 + 晚子时：日课日从真太阳日起算，不再多滚一天', () => {
+    // 成都 00:30 的真太阳时落在前一日晚子时（钟表日与真太阳日相差一天）
+    expect(branchOfClockMinutes(30 + offset)).toBe('子')
+    expect(isLateZiMinutes(30 + offset)).toBe(true)
+
+    const next = evaluate({
+      hourClock: '00:30',
+      longitudeDeg: CHENGDU,
+      trueSolarMode: 'HOUR_ONLY',
+      lateZiMode: 'NEXT_DAY',
+    })
+    // 旧实现从钟表日再 +1，得到 DATE+1；正确结果应回到钟表当日（真太阳日的次日）
+    expect(next.course.factsDate).toBe(DATE)
+    expect(next.course.hourStemDate).toBe(DATE)
+    expect(next.course.lateZiApplied).toBe(false)
+    expect(next.facts.pillars.day.ganZhi).toBe(dayGanZhiOf(DATE))
+    expect(next.facts.pillars.hour?.branch).toBe('子')
+    expect(next.facts.pillars.hour?.ganZhi).toBe(hourPillarOf(dayGanZhiOf(DATE)[0], '子'))
+
+    const night = evaluate({
+      hourClock: '00:30',
+      longitudeDeg: CHENGDU,
+      trueSolarMode: 'HOUR_ONLY',
+      lateZiMode: 'NIGHT_ZI',
+    })
+    // 日柱按钟表日；时干仍按钟表当日日干起（旧实现按钟表次日，多跳一天）
+    expect(night.course.factsDate).toBe(DATE)
+    expect(night.course.hourStemDate).toBe(DATE)
+    expect(night.facts.pillars.hour?.ganZhi).toBe(hourPillarOf(dayGanZhiOf(DATE)[0], '子'))
+  })
+
   it('经度留空：真太阳时口径不生效，明示原因且结果与不按完全一致', () => {
     const off = evaluate({ hourClock: '10:00' })
     const degraded = evaluate({ hourClock: '10:00', trueSolarMode: 'HOUR_ONLY' })

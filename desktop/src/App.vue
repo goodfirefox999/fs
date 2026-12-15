@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
-import { buildZeRi, categoryLabel, evaluateCategoryTerms } from '@core/engines/zeri'
+import { buildZeRi, candidateDateSet, categoryLabel, evaluateCategoryTerms } from '@core/engines/zeri'
 import { EXCLUDED_STAGE_LABELS } from '@core/engines/tiers'
 import { evaluateDay, type DayEvaluation } from '@core/zeri/evaluate'
 import { THREE_LUCKY_STARS, dongGongStarOf } from '@core/zeri/tables/donggong'
@@ -408,7 +408,9 @@ const scannedEnd = computed(() => {
   return end.toISOString().slice(0, 10)
 })
 
-const candidateDates = computed(() => new Set((result.value?.items ?? []).map((item) => item.solarDate)))
+const candidateDates = computed(() =>
+  result.value ? candidateDateSet(result.value) : new Set<string>(),
+)
 
 const monthLabel = computed(() => {
   const [year, month] = monthCursor.value.split('-')
@@ -567,7 +569,7 @@ scan()
         <span>扫描 <b>{{ result.scanned }}</b> 天</span>
         <span>大煞排除 <b>{{ result.rejected }}</b> 天</span>
         <span>宜忌不符 <b>{{ result.unmatched }}</b> 天</span>
-        <span>候选 <b>{{ result.items.length }}</b> 天</span>
+        <span>候选 <b>{{ result.eligible }}</b> 天</span>
         <span v-if="scanning" class="muted">重扫中…</span>
         <span v-else class="muted">{{ elapsed }}ms</span>
       </div>

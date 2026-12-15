@@ -9,6 +9,7 @@
 
 import type { DayEvaluation } from '@core/zeri/evaluate'
 import { STANCE_LABELS, partitionDasha } from '@core/zeri/dasha'
+import { SCHOOL_LABELS } from '@core/zeri/types'
 import { luckyHourText } from '@core/zeri/facts'
 import { RULE_PACK_VERSION } from '@core/zeri/version'
 import { CONSENSUS_LABEL, PRINT_HINT, REPORT_CSS, TENDENCY_LABEL, escapeHtml, evidenceTag, renderAttribution } from './shared'
@@ -68,6 +69,12 @@ export function renderReportHtml(evaluation: DayEvaluation, meta: ReportMeta): s
       <tbody>${body}</tbody>
     </table>`
   }
+
+  const nonVotersNote = arbitration.nonVoters.length
+    ? `<p class="note">计票范围：仅已完整计算的派别；${arbitration.nonVoters
+        .map((item) => `${escapeHtml(SCHOOL_LABELS[item.school])}（${escapeHtml(item.reason)}）`)
+        .join('、')}不计票。</p>`
+    : ''
 
   const schoolSection = schools.length
     ? schools
@@ -147,6 +154,7 @@ export function renderReportHtml(evaluation: DayEvaluation, meta: ReportMeta): s
     ${escapeHtml(CONSENSUS_LABEL[arbitration.consensus] ?? arbitration.consensus)}
     ${dasha.rejected ? '——命中前置层大煞，不进入评分' : ''}
   </p>
+  ${nonVotersNote}
   ${
     arbitration.conflicts.length
       ? `<h3>流派分歧<span class="count">${arbitration.conflicts.length} 处</span></h3>

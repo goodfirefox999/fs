@@ -113,3 +113,21 @@ describe('报告档案归因章节', () => {
     expect(html).toContain('verdict bad')
   })
 })
+
+describe('结论口径：合议只计已完整计算的派别', () => {
+  it('不出现「多数流派并宜」，并写明部分计算派不计票', () => {
+    const evaluation = evaluateDay({
+      date: '2026-12-02',
+      category: 'YIN_ANZANG',
+      mountShan: '乾',
+      eventYear: 2026,
+    })
+    expect(evaluation.dasha.rejected).toBe(false)
+    const html = renderReportHtml(evaluation, META)
+    expect(html).not.toContain('多数流派并宜')
+    expect(html).not.toContain('多数流派并忌')
+    expect(html).toContain('计票范围：仅已完整计算的派别')
+    expect(html).toContain('天星')
+    expect(html).toContain('不计票')
+  })
+})

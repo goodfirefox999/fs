@@ -456,6 +456,14 @@ export function mergeZeRiResults(
   }
 }
 
+/**
+ * 日历标记用的候选日集合：取全窗合格候选池 `pool`，不取被展示上限截断的 `items`。
+ * 截断时若用 `items`，第 maxResults 天之后的合格日会被月历错画成「窗口外」。
+ */
+export function candidateDateSet(result: ZeRiResult): Set<string> {
+  return new Set(result.pool.map((item) => item.solarDate))
+}
+
 export function schoolTendencyLabel(tendency: string): string {
   return TENDENCY_LABELS[tendency] ?? tendency
 }

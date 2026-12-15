@@ -40,13 +40,21 @@ const TENDENCY: Record<string, string> = {
   insufficient_data: '据不足',
 }
 
-const CONSUSUS: Record<string, string> = {
-  favorable: '多数流派并宜',
-  mixed: '流派分歧',
-  unfavorable: '多数流派并忌',
+const CONSENSUS: Record<string, string> = {
+  favorable: '过半完整派偏合',
+  mixed: '无过半倾向',
+  unfavorable: '过半完整派偏慎',
   rejected: '已被大煞前置排除',
   insufficient: '可判依据不足',
 }
+
+const nonVotersText = computed(() => {
+  const list = props.evaluation?.arbitration.nonVoters ?? []
+  if (!list.length) return ''
+  return `计票范围：仅已完整计算的派别；${list
+    .map((item) => `${SCHOOL_LABELS[item.school]}（${item.reason}）`)
+    .join('、')}不计票。`
+})
 
 const facts = computed(() => props.evaluation?.facts ?? null)
 /** 吉时行：统一走核心层换算（未填经度时只显示时支并注明未换算） */
@@ -110,14 +118,15 @@ function tone(school: SchoolResult): string {
           </div>
           <div class="chips">
             <span class="chip" :class="dasha!.rejected ? 'bad' : 'candidate'">
-              {{ CONSUSUS[evaluation.arbitration.consensus] }}
+              {{ CONSENSUS[evaluation.arbitration.consensus] }}
             </span>
             <span v-if="luckyStar" class="chip warn">{{ luckyStar }}值日</span>
             <span v-if="evaluation.arbitration.consensusFavorable" class="chip candidate">
-              三派以上并宜
+              3 个以上完整派偏合
             </span>
           </div>
         </div>
+        <p v-if="nonVotersText" class="src">{{ nonVotersText }}</p>
         <div class="pillars">
           <div v-for="entry in pillarList" :key="entry.label" class="pillar">
             <em>{{ entry.label }}</em>

@@ -72,4 +72,17 @@ describe('仙命分析', () => {
     }
     expect(match.notes.length).toBeGreaterThan(0)
   })
+
+  it('没有可用仙命时不产生建议分金（不凭空空列候选）', () => {
+    const yin: YinData = {
+      monumentType: 'SINGLE',
+      deceased: [],
+      descendants: [],
+      terrain: { backSupport: 'STRONG', frontView: 'OPEN', leftRight: 'BALANCED' },
+    }
+    const match = analyzeYinMatch(yin, '子', resolveFenJin(3))
+    expect(match.verdict).toBe('UNKNOWN')
+    expect(match.deceased).toHaveLength(0)
+    expect(match.suggestedSlots).toEqual([])
+  })
 })

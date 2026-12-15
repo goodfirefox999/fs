@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { evaluateDay } from '@/core/zeri/evaluate'
 import { checkDasha, type DashaInput } from '@/core/zeri/dasha'
 import { arbitrate } from '@/core/zeri/arbitrate'
+import { buildFacts, contextFor } from '@/core/zeri/facts'
+import { evaluateTianXing } from '@/core/zeri/packs/tianxing'
 import { JIAZI_60 } from '@/core/constants/nayin60'
 import {
   THREE_LUCKY_STARS,
@@ -324,5 +326,96 @@ describe('天星宿度与岁差', () => {
     expect(precessionDegForYear(2026)).toBeLessThan(11.6)
     expect(Math.abs(now[0].start - epoch[0].start)).toBeGreaterThan(11)
     expect(now[7].name).toBe('斗')
+  })
+
+  it('岁差与宿度按日课日期的立春归属年取，不随查询 eventYear 漂移', () => {
+    const facts = buildFacts('2026-01-20')
+    const base = { category: 'YANG_DONGTU' as const, mountShan: '午' }
+    const a = evaluateTianXing(facts, contextFor({ ...base, eventYear: 2025 }))
+    const b = evaluateTianXing(facts, contextFor({ ...base, eventYear: 2026 }))
+    const reasonA = a.subRules[0].reasons[0]
+    const reasonB = b.subRules[0].reasons[0]
+    expect(reasonA).toBe(reasonB)
+    // 2026-01-20 尚未立春，立春归属年为 2025
+    expect(reasonA).toContain('按2025年岁差平移')
+  })
+})
+
+describe('仲裁层：合议只计已完整计算的派别', () => {
+  const school = (
+    id: SchoolResult['school'],
+    status: SchoolResult['status'],
+    tendency: SchoolResult['tendency'],
+    scoreDelta = 0,
+  ): SchoolResult => ({
+    school: id,
+    schoolLabel: id,
+    status,
+    tendency,
+    scoreDelta,
+    subRules: [],
+    conflictFlags: [],
+    needsHumanReview: false,
+    partialReason: status === 'PARTIAL' ? '只算太阳' : undefined,
+  })
+
+  const noDasha: DashaResult = { rejected: false, hits: [], warned: [] }
+
+  it('1 个完整派偏合 + 3 个完整派中性 + 天星部分派偏合：不算多数，天星不计票', () => {
+    const result = arbitrate(
+      [
+        school('ZHENG_WU_XING', 'FULL', 'favorable', 2),
+        school('SAN_HE', 'FULL', 'neutral'),
+        school('DONG_GONG', 'FULL', 'neutral'),
+        school('XUAN_KONG_DA_GUA', 'FULL', 'neutral'),
+        school('TIAN_XING', 'PARTIAL', 'favorable', 2),
+      ],
+      noDasha,
+      'YIN_ANZANG',
+    )
+    expect(result.consensus).toBe('mixed')
+    expect(result.consensusFavorable).toBe(false)
+    expect(result.nonVoters.map((item) => item.school)).toEqual(['TIAN_XING'])
+    expect(result.nonVoters[0].reason).toContain('只算太阳')
+  })
+
+  it('严格过半才判 favorable：2/4 完整派偏合仍是 mixed，3/4 才是 favorable', () => {
+    const half = arbitrate(
+      [
+        school('ZHENG_WU_XING', 'FULL', 'favorable', 2),
+        school('SAN_HE', 'FULL', 'favorable', 2),
+        school('DONG_GONG', 'FULL', 'neutral'),
+        school('XUAN_KONG_DA_GUA', 'FULL', 'neutral'),
+        school('TIAN_XING', 'PARTIAL', 'favorable', 2),
+      ],
+      noDasha,
+      'YIN_ANZANG',
+    )
+    expect(half.consensus).toBe('mixed')
+    expect(half.consensusFavorable).toBe(false)
+
+    const majority = arbitrate(
+      [
+        school('ZHENG_WU_XING', 'FULL', 'favorable', 2),
+        school('SAN_HE', 'FULL', 'favorable', 2),
+        school('DONG_GONG', 'FULL', 'favorable', 2),
+        school('XUAN_KONG_DA_GUA', 'FULL', 'neutral'),
+        school('TIAN_XING', 'PARTIAL', 'favorable', 2),
+      ],
+      noDasha,
+      'YIN_ANZANG',
+    )
+    expect(majority.consensus).toBe('favorable')
+    expect(majority.consensusFavorable).toBe(true)
+  })
+
+  it('没有完整派可判时为 insufficient，不把部分计算派当唯一票源', () => {
+    const result = arbitrate(
+      [school('TIAN_XING', 'PARTIAL', 'favorable', 2)],
+      noDasha,
+      'YIN_ANZANG',
+    )
+    expect(result.consensus).toBe('insufficient')
+    expect(result.consensusFavorable).toBe(false)
   })
 })

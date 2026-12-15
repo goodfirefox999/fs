@@ -125,6 +125,8 @@ export function resolveCourseHour(input: CourseHourInput): CourseHour {
   }
 
   let baseDate = input.date
+  /** 真太阳时所在的公历日；未启用真太阳时或经度留空时与 input.date 相同。 */
+  let trueSolarDate = input.date
   let branch = branchOfClockMinutes(clock)
   let minutes = clock
   let trueSolarApplied = false
@@ -137,9 +139,10 @@ export function resolveCourseHour(input: CourseHourInput): CourseHour {
       const trueMinutes = clock + offset
       branch = branchOfClockMinutes(trueMinutes)
       minutes = trueMinutes
+      trueSolarDate = addDays(input.date, Math.floor(trueMinutes / MINUTES_PER_DAY))
       // 只有「日柱与时柱都按」才让日级事实跟着真太阳时换日；「只时柱按」日柱仍按钟表日期。
       if (trueSolarMode === 'DAY_AND_HOUR') {
-        baseDate = addDays(input.date, Math.floor(trueMinutes / MINUTES_PER_DAY))
+        baseDate = trueSolarDate
       }
       trueSolarApplied = true
     }
@@ -148,16 +151,18 @@ export function resolveCourseHour(input: CourseHourInput): CourseHour {
   const lateZi = branch === '子' && isLateZiMinutes(minutes)
   let factsDate = baseDate
   let hourStemDate = baseDate
-  let lateZiApplied = false
   if (lateZi && lateZiMode !== 'SAME_DAY') {
-    lateZiApplied = true
+    // 晚子时的「当日」必须是该子时所在的真太阳日，而不是钟表日：
+    // 「只时柱按」下钟表 00:30 可能落在前一日晚子时，若从钟表日起算会多滚一天。
     if (lateZiMode === 'NEXT_DAY') {
-      factsDate = addDays(baseDate, 1)
+      factsDate = addDays(trueSolarDate, 1)
       hourStemDate = factsDate
     } else {
-      hourStemDate = addDays(baseDate, 1)
+      hourStemDate = addDays(trueSolarDate, 1)
     }
   }
+  // 口径是否「实际」改变了日柱日或时干日：结果与默认口径相同时不算生效。
+  const lateZiApplied = factsDate !== baseDate || hourStemDate !== baseDate
 
   return {
     factsDate,

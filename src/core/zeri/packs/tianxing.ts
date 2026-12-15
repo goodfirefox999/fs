@@ -9,6 +9,7 @@
 import { solarLongitude } from '../../astro/solar'
 import { XIU_TO_MOUNTAIN, precessionDegForYear, xiuOfLongitude } from '../tables/xiu28'
 import { normalizeDeg } from '../../constants/shan24'
+import { liChunYearOfDate } from '../../utils/date'
 import { packResult, subRule } from './common'
 import type { DayFacts, ZeriContext } from '../facts'
 import type { SchoolResult } from '../types'
@@ -18,11 +19,21 @@ export const PUBLISHED_SOLAR_ERROR_DEG = 0.02
 /** 临界判定半径（度）。 */
 export const BOUNDARY_MARGIN_DEG = 0.03
 
+/**
+ * 天星岁差/宿度归属年：取日课日期的立春归属年，与年柱、玄空大卦元运同源。
+ *
+ * 不读 `ctx.eventYear`：扫描窗口的 eventYear 是窗口起始年（跨年窗口里对次年
+ * 日期会差一年），桌面日详情又按公历年传入，两条路径会得到不同的宿界。
+ */
+export function tianXingYearOf(date: string): number {
+  return liChunYearOfDate(date)
+}
+
 /** 太阳到山/到向的计算结果，供规则与测试复用。 */
 export function sunMountainHit(date: string, ctx: ZeriContext) {
   const utHours = 12 - (ctx.longitudeDeg ?? 120) / 15
   const sun = solarLongitude(date, utHours).apparentLongitude
-  const xiu = xiuOfLongitude(sun, ctx.eventYear)
+  const xiu = xiuOfLongitude(sun, tianXingYearOf(date))
   if (!xiu) return null
   const mountain = XIU_TO_MOUNTAIN[xiu.name] ?? null
   return {
@@ -38,7 +49,8 @@ export function evaluateTianXing(facts: DayFacts, ctx: ZeriContext): SchoolResul
   const hit = sunMountainHit(facts.date, ctx)
   const toSitting = Boolean(hit && hit.mountain === ctx.mountShan)
   const toFacing = Boolean(hit && hit.mountain === ctx.facingMeta.name)
-  const precession = precessionDegForYear(ctx.eventYear)
+  const year = tianXingYearOf(facts.date)
+  const precession = precessionDegForYear(year)
 
   return packResult(
     'TIAN_XING',
@@ -50,7 +62,7 @@ export function evaluateTianXing(facts: DayFacts, ctx: ZeriContext): SchoolResul
           scoreDelta: toSitting ? 2 : 0,
           reasons: hit
             ? [
-                `${facts.date}太阳视黄经${hit.sunLongitude.toFixed(3)}°，躔${hit.xiu}宿（开禧宿度按${ctx.eventYear}年岁差平移${precession.toFixed(2)}°），配${hit.mountain ?? '未知'}山`,
+                `${facts.date}太阳视黄经${hit.sunLongitude.toFixed(3)}°，躔${hit.xiu}宿（开禧宿度按${year}年岁差平移${precession.toFixed(2)}°），配${hit.mountain ?? '未知'}山`,
                 hit.nearBoundary
                   ? `距宿界仅${hit.margin.toFixed(3)}°，在本算法误差界（${PUBLISHED_SOLAR_ERROR_DEG}°）之内，须人工复核`
                   : `距宿界${hit.margin.toFixed(2)}°，大于本算法误差界（${PUBLISHED_SOLAR_ERROR_DEG}°）`,

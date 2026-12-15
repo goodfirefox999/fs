@@ -190,11 +190,14 @@ export function analyzeYinMatch(
 
   // 候选是该山的全部 5 个分格，只按纳音生克筛选——这是有出处的规则（仙命纳音与分金纳音的关系）。
   // 不再先按「旺相」预筛：那套口径未经三源核验（附录 E），不应影响任何给用户的建议。
-  const suggestedSlots = fenJinOfMountain(mountName)
-    .filter((slot) =>
-      deceased.every((person) => relationOf(slot.element, person.element) !== 'KE')
-    )
-    .slice(0, 3)
+  // 没有可用的仙命时不产生候选：`[].every(...)` 恒真，旧实现会给「缺数据」状态凭空列 3 个分金。
+  const suggestedSlots = deceased.length
+    ? fenJinOfMountain(mountName)
+        .filter((slot) =>
+          deceased.every((person) => relationOf(slot.element, person.element) !== 'KE')
+        )
+        .slice(0, 3)
+    : []
 
   const summary =
     verdict === 'SUITABLE'

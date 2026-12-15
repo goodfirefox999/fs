@@ -15,10 +15,14 @@ export const TENDENCY_LABEL: Record<Tendency, string> = {
   insufficient_data: '数据不足',
 }
 
+/**
+ * 合议倾向标签：只统计「已完整计算」的派别且须严格过半（见 core/zeri/arbitrate.ts）。
+ * 不再使用「多数流派并宜」——部分计算的天星派不计票，1/4 完整派偏合不能写成「多数」。
+ */
 export const CONSENSUS_LABEL: Record<string, string> = {
-  favorable: '多数流派并宜',
-  mixed: '流派分歧',
-  unfavorable: '多数流派并忌',
+  favorable: '过半完整派偏合',
+  mixed: '无过半倾向',
+  unfavorable: '过半完整派偏慎',
   rejected: '已被前置层排除',
   insufficient: '可判依据不足',
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { buildPaipanChart, buildPaipanReport } from '@core/paipan'
 import type { PaipanSchoolResult } from '@core/paipan'
 import {
@@ -41,6 +41,8 @@ const emit = defineEmits<{
 
 /** 元运与年星按用事年份取；默认跟随工作台起始日，可单独改。 */
 const year = ref(Number(props.state.startDate.slice(0, 4)))
+/** 用户手动改过用事年份后，起始日变动不再覆盖它；换档案/重新挂载时重置。 */
+const yearOverridden = ref(false)
 
 /**
  * 推运（B5）：按所选年份（及月份）重算流年/流月/太岁/岁破/三煞与元运。
@@ -49,27 +51,64 @@ const year = ref(Number(props.state.startDate.slice(0, 4)))
 const tuiYunActive = ref(false)
 const tuiYunYear = ref(year.value)
 const tuiYunMonth = ref<number | null>(null)
+
+/**
+ * 起始日变动时同步用事年份（未手动改过时）与推运年份（未在推运中时）。
+ * 左栏的 ControlPanel 与排盘页共用同一份 state：在排盘页改「起始日期」后，
+ * 若不同步，盘面会停在旧年份，且 archiveYear 与 year 不一致导致 asOfDate 被丢弃。
+ */
+watch(
+  () => props.state.startDate,
+  (value) => {
+    const nextYear = Number(value.slice(0, 4))
+    if (!Number.isFinite(nextYear) || nextYear < 1900 || nextYear > 2100) return
+    if (!yearOverridden.value) year.value = nextYear
+    if (!tuiYunActive.value) tuiYunYear.value = year.value
+  },
+)
 const tuiYunSelection = computed<TuiYunSelection>(() => ({
   active: tuiYunActive.value,
   year: tuiYunYear.value,
   month: tuiYunMonth.value,
 }))
 /** 档案用事年份：推运时它不变，界面与说明都要写清这个区别。 */
-const archiveYear = computed(() => Number(props.state.startDate.slice(0, 4)))
+const archiveYear = computed(() => {
+  const parsed = Number(props.state.startDate.slice(0, 4))
+  return Number.isInteger(parsed) && parsed >= 1900 && parsed <= 2100 ? parsed : new Date().getFullYear()
+})
+
+/** 用事年份非法（清空、非整数、越界）时回退到起始日年份，不让盘面因 NaN 崩溃。 */
+const yearInvalid = computed(() => {
+  const value = Number(year.value)
+  return !(Number.isInteger(value) && value >= 1900 && value <= 2100)
+})
+const safeYear = computed(() => (yearInvalid.value ? archiveYear.value : Number(year.value)))
+
+/** 推运输入非法时在界面明示，并退回用事年份的盘，不把异常抛进渲染。 */
+const tuiYunError = computed(() => {
+  if (!tuiYunActive.value) return ''
+  try {
+    tuiYunInput(tuiYunSelection.value)
+    return ''
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error)
+  }
+})
 
 /** 盘面与四派实际采用的时间：推运中取推运时间，否则取用事年份。 */
 const effectiveInput = computed(() => {
-  if (tuiYunActive.value) return tuiYunInput(tuiYunSelection.value)
+  if (tuiYunActive.value && !tuiYunError.value) return tuiYunInput(tuiYunSelection.value)
   return {
-    year: year.value,
+    year: safeYear.value,
     // 用事年份与起始日同年时，起始日就是用事年内的具体日期：元运按它的立春归属年取；
     // 年份被改成别的年时没有具体日期，按年号取，说明区会写明来源。
-    asOfDate: archiveYear.value === year.value ? props.state.startDate : null,
+    asOfDate: archiveYear.value === safeYear.value ? props.state.startDate : null,
   }
 })
 
 function exitTuiYun() {
   tuiYunActive.value = false
+  tuiYunYear.value = safeYear.value
 }
 
 const TENDENCY_LABEL: Record<Tendency, string> = {
@@ -110,14 +149,16 @@ const report = computed(() =>
 /** 说明区：推运时把引擎那行元运来源换成推运口径的说法，其余原样。 */
 const reportNotes = computed(() => {
   const base = report.value.notes
-  if (!tuiYunActive.value) return base
+  if (!tuiYunActive.value || tuiYunError.value) return base
   return [
     tuiYunPeriodNote(tuiYunSelection.value, archiveYear.value),
     ...base.filter((note) => !note.startsWith(PERIOD_NOTE_PREFIX)),
   ]
 })
 
-const tuiYunText = computed(() => tuiYunBanner(tuiYunSelection.value, archiveYear.value))
+const tuiYunText = computed(() =>
+  tuiYunError.value ? '' : tuiYunBanner(tuiYunSelection.value, archiveYear.value),
+)
 
 /** 当前口径一行：与择日页、报告页、导出同源同文案。 */
 const kouJing = computed(() =>
@@ -227,8 +268,12 @@ function secondaryRules(school: PaipanSchoolResult) {
               min="1900"
               max="2100"
               :disabled="tuiYunActive"
+              @input="yearOverridden = true"
             />
           </label>
+          <p v-if="yearInvalid" class="alert bad">
+            用事年份需在 1900–2100 之间，当前按起始日年份 {{ safeYear }} 显示。
+          </p>
           <label class="switch tuiyun-switch">
             <input v-model="tuiYunActive" type="checkbox" />
             <span>推运：换个年份（及月份）看盘，不改档案</span>
@@ -254,6 +299,7 @@ function secondaryRules(school: PaipanSchoolResult) {
               </label>
             </div>
             <button class="btn tuiyun-exit" @click="exitTuiYun">退出推运</button>
+            <p v-if="tuiYunError" class="alert bad">{{ tuiYunError }}</p>
           </template>
         </section>
         <div class="panel-wrap scroll">
@@ -598,6 +644,11 @@ function secondaryRules(school: PaipanSchoolResult) {
 .alert.warn {
   color: var(--gold);
   background: var(--gold-soft);
+}
+
+.alert.bad {
+  color: var(--clay);
+  background: var(--clay-soft);
 }
 
 .school {
