@@ -19,6 +19,19 @@ export { adaptBaZhai, adaptFeiXing, adaptXianMing, adaptXuanKong, starName } fro
 export { buildPaipanReport, type PaipanInput } from './report'
 export { buildPaipanChart, type PaipanChart, type PaipanChartInput } from './chart'
 export {
+  PERIOD_NOTE_PREFIX,
+  TUIYUN_DAY,
+  TUIYUN_YEAR_MAX,
+  TUIYUN_YEAR_MIN,
+  TuiYunError,
+  normalizeTuiYun,
+  tuiYunBanner,
+  tuiYunDate,
+  tuiYunInput,
+  tuiYunPeriodNote,
+  type TuiYunSelection,
+} from './tuiyun'
+export {
   DEFAULT_LAYERS,
   PALACE_LAYERS,
   PALACE_LAYER_LABELS,

@@ -3,6 +3,15 @@ import { computed, ref } from 'vue'
 import { buildPaipanChart, buildPaipanReport } from '@core/paipan'
 import type { PaipanSchoolResult } from '@core/paipan'
 import {
+  PERIOD_NOTE_PREFIX,
+  TUIYUN_YEAR_MAX,
+  TUIYUN_YEAR_MIN,
+  tuiYunBanner,
+  tuiYunInput,
+  tuiYunPeriodNote,
+  type TuiYunSelection,
+} from '@core/paipan/tuiyun'
+import {
   PALACE_LAYERS,
   PALACE_LAYER_LABELS,
   isLayerOn,
@@ -33,6 +42,36 @@ const emit = defineEmits<{
 /** 元运与年星按用事年份取；默认跟随工作台起始日，可单独改。 */
 const year = ref(Number(props.state.startDate.slice(0, 4)))
 
+/**
+ * 推运（B5）：按所选年份（及月份）重算流年/流月/太岁/岁破/三煞与元运。
+ * 只是「换个时间看盘」：不改档案、不进哈希，退出推运即恢复用事年份的盘。
+ */
+const tuiYunActive = ref(false)
+const tuiYunYear = ref(year.value)
+const tuiYunMonth = ref<number | null>(null)
+const tuiYunSelection = computed<TuiYunSelection>(() => ({
+  active: tuiYunActive.value,
+  year: tuiYunYear.value,
+  month: tuiYunMonth.value,
+}))
+/** 档案用事年份：推运时它不变，界面与说明都要写清这个区别。 */
+const archiveYear = computed(() => Number(props.state.startDate.slice(0, 4)))
+
+/** 盘面与四派实际采用的时间：推运中取推运时间，否则取用事年份。 */
+const effectiveInput = computed(() => {
+  if (tuiYunActive.value) return tuiYunInput(tuiYunSelection.value)
+  return {
+    year: year.value,
+    // 用事年份与起始日同年时，起始日就是用事年内的具体日期：元运按它的立春归属年取；
+    // 年份被改成别的年时没有具体日期，按年号取，说明区会写明来源。
+    asOfDate: archiveYear.value === year.value ? props.state.startDate : null,
+  }
+})
+
+function exitTuiYun() {
+  tuiYunActive.value = false
+}
+
 const TENDENCY_LABEL: Record<Tendency, string> = {
   favorable: '偏合',
   neutral: '中性',
@@ -51,11 +90,8 @@ const report = computed(() =>
   buildPaipanReport({
     mountShan: props.state.mountShan,
     sittingDeg: props.state.sittingDeg,
-    year: year.value,
-    // 用事年份与起始日同年时，起始日就是用事年内的具体日期：元运按它的立春归属年取；
-    // 年份被改成别的年时没有具体日期，按年号取，report.notes 里会写明来源。
-    asOfDate:
-      Number(props.state.startDate.slice(0, 4)) === year.value ? props.state.startDate : null,
+    year: effectiveInput.value.year,
+    asOfDate: effectiveInput.value.asOfDate,
     members: props.state.subjects
       .filter((person) => person.date)
       .map((person) => ({
@@ -70,6 +106,18 @@ const report = computed(() =>
       })),
   }),
 )
+
+/** 说明区：推运时把引擎那行元运来源换成推运口径的说法，其余原样。 */
+const reportNotes = computed(() => {
+  const base = report.value.notes
+  if (!tuiYunActive.value) return base
+  return [
+    tuiYunPeriodNote(tuiYunSelection.value, archiveYear.value),
+    ...base.filter((note) => !note.startsWith(PERIOD_NOTE_PREFIX)),
+  ]
+})
+
+const tuiYunText = computed(() => tuiYunBanner(tuiYunSelection.value, archiveYear.value))
 
 /** 当前口径一行：与择日页、报告页、导出同源同文案。 */
 const kouJing = computed(() =>
@@ -95,13 +143,12 @@ const layerOn = computed(() => ({
 }))
 const layerNote = computed(() => layersNote(props.layers))
 
-/** 盘面：与报告页同一套装配口径（流年/流月按用事年与起始日） */
+/** 盘面：与报告页同一套装配口径；推运中按推运时间取流年/流月与元运 */
 const paipanChart = computed(() =>
   buildPaipanChart({
     sittingDeg: props.state.sittingDeg,
-    year: year.value,
-    asOfDate:
-      Number(props.state.startDate.slice(0, 4)) === year.value ? props.state.startDate : null,
+    year: effectiveInput.value.year,
+    asOfDate: effectiveInput.value.asOfDate,
   }),
 )
 
@@ -173,8 +220,41 @@ function secondaryRules(school: PaipanSchoolResult) {
           <div class="card-title"><span>排盘输入</span></div>
           <label class="field-inline">
             <span class="muted">用事年份</span>
-            <input v-model.number="year" class="input year" type="number" min="1900" max="2100" />
+            <input
+              v-model.number="year"
+              class="input year"
+              type="number"
+              min="1900"
+              max="2100"
+              :disabled="tuiYunActive"
+            />
           </label>
+          <label class="switch tuiyun-switch">
+            <input v-model="tuiYunActive" type="checkbox" />
+            <span>推运：换个年份（及月份）看盘，不改档案</span>
+          </label>
+          <template v-if="tuiYunActive">
+            <div class="tuiyun-fields">
+              <label class="field-inline">
+                <span class="muted">推运年份</span>
+                <input
+                  v-model.number="tuiYunYear"
+                  class="input year"
+                  type="number"
+                  :min="TUIYUN_YEAR_MIN"
+                  :max="TUIYUN_YEAR_MAX"
+                />
+              </label>
+              <label class="field-inline">
+                <span class="muted">流月</span>
+                <select v-model="tuiYunMonth" class="select month">
+                  <option :value="null">不选（只看流年）</option>
+                  <option v-for="month in 12" :key="month" :value="month">{{ month }} 月</option>
+                </select>
+              </label>
+            </div>
+            <button class="btn tuiyun-exit" @click="exitTuiYun">退出推运</button>
+          </template>
         </section>
         <div class="panel-wrap scroll">
           <ControlPanel :state="state" @scan="emit('scan')" @run="emit('run')" />
@@ -183,6 +263,7 @@ function secondaryRules(school: PaipanSchoolResult) {
 
       <!-- 中栏：九宫盘面与分层开关 -->
       <section class="col center scroll">
+        <p v-if="tuiYunActive" class="alert gold tuiyun-banner">{{ tuiYunText }}</p>
         <section class="card board">
           <div class="card-title">
             <span>九宫盘面</span>
@@ -294,7 +375,7 @@ function secondaryRules(school: PaipanSchoolResult) {
 
         <section class="card notes">
           <div class="card-title"><span>说明</span></div>
-          <p v-for="(note, index) in report.notes" :key="index" class="note">· {{ note }}</p>
+          <p v-for="(note, index) in reportNotes" :key="index" class="note">· {{ note }}</p>
         </section>
       </aside>
     </div>
@@ -337,6 +418,54 @@ function secondaryRules(school: PaipanSchoolResult) {
 .year-card {
   flex: none;
   padding: 10px 14px;
+}
+
+.tuiyun-switch {
+  margin-top: 8px;
+}
+
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.switch input {
+  accent-color: var(--jade);
+}
+
+.tuiyun-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.select.month {
+  width: auto;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  font-size: 12px;
+}
+
+.tuiyun-exit {
+  margin-top: 8px;
+  padding: 4px 12px;
+  font-size: 12px;
+}
+
+.alert.gold {
+  color: #7d5a20;
+  border: 1px solid rgba(176, 138, 79, 0.55);
+  background: var(--gold-soft);
+}
+
+.tuiyun-banner {
+  line-height: 1.6;
 }
 
 /* 左栏滚动落在这一层：择日页的 ControlPanel 自带 max-height:100% + .scroll，套一层只负责让出高度 */
