@@ -3,7 +3,14 @@ import { computed } from 'vue'
 import type { DayEvaluation } from '@core/zeri/evaluate'
 import { luckyHourText } from '@core/zeri/facts'
 import { STANCE_LABELS, guidanceFor, partitionDasha } from '@core/zeri/dasha'
-import { SCHOOL_LABELS, type DashaHit, type SchoolResult } from '@core/zeri/types'
+import {
+  SCHOOL_LABELS,
+  VERIFICATION_LABELS,
+  type DashaHit,
+  type PackStatus,
+  type SchoolResult,
+  type VerificationStatus,
+} from '@core/zeri/types'
 import { THREE_LUCKY_STARS, dongGongStarOf } from '@core/zeri/tables/donggong'
 import { douShouSummary } from '@core/zeri/packs/doushou'
 
@@ -32,6 +39,12 @@ const dashaScope = computed(() => ({
   category: props.evaluation?.context.category ?? ('YANG_RUZHAI' as const),
   includesConstruction: props.evaluation?.context.includesConstruction ?? false,
 }))
+
+const STATUS: Record<PackStatus, string> = {
+  FULL: '完整计算',
+  PARTIAL: '数据不足',
+  UNAVAILABLE: '不可用',
+}
 
 const TENDENCY: Record<string, string> = {
   favorable: '宜',
@@ -63,6 +76,18 @@ const dasha = computed(() => props.evaluation?.dasha ?? null)
 const schools = computed(() => props.evaluation?.schools ?? [])
 const doushou = computed(() => props.evaluation?.doushou ?? null)
 const conflicts = computed(() => props.evaluation?.arbitration.conflicts ?? [])
+/** 冲突涉及的规则显示中文规则名，不把内部规则编号直接暴露给用户。 */
+function ruleNamesOf(ids: string[]): string {
+  if (!ids.length) return '未列出计分项'
+  const byId = new Map<string, string>()
+  for (const school of schools.value) {
+    for (const rule of school.subRules) byId.set(rule.ruleId, rule.name)
+  }
+  for (const hit of [...blocks.value, ...divergeRows.value, ...folkRows.value]) {
+    byId.set(hit.ruleId, hit.name)
+  }
+  return ids.map((id) => byId.get(id) ?? '相关计分项').join('、')
+}
 const luckyStar = computed(() => {
   if (!facts.value) return ''
   const star = dongGongStarOf(facts.value.monthBranch, facts.value.pillars.day.ganZhi)
@@ -155,7 +180,6 @@ function tone(school: SchoolResult): string {
             <span class="chip tiny">{{ FAMILY_LABEL[hit.family] }}</span>
             <span v-if="hit.shaGrade" class="chip bad tiny">{{ hit.shaGrade }}</span>
             <span v-if="hit.stance" class="chip warn tiny">{{ STANCE_LABELS[hit.stance] }}</span>
-            <span class="id">{{ hit.ruleId }}</span>
             <span v-if="!hit.negotiable" class="chip bad tiny">不可放宽</span>
             <span v-else class="chip warn tiny">可改设置或人工复核</span>
             <span v-if="hit.needsHumanReview" class="chip tiny">出处待核对</span>
@@ -176,7 +200,6 @@ function tone(school: SchoolResult): string {
           <div class="hit-head">
             <b>{{ warn.name }}</b>
             <span class="chip tiny">{{ FAMILY_LABEL[warn.family] }}</span>
-            <span class="id">{{ warn.ruleId }}</span>
           </div>
           <p>{{ warn.reason }}</p>
           <p class="guidance">{{ guidanceFor(warn.ruleId, dashaScope) }}</p>
@@ -193,7 +216,6 @@ function tone(school: SchoolResult): string {
           <div class="hit-head">
             <b>{{ warn.name }}</b>
             <span v-if="warn.stance" class="chip warn tiny">{{ STANCE_LABELS[warn.stance] }}</span>
-            <span class="id">{{ warn.ruleId }}</span>
             <span v-if="warn.needsHumanReview" class="chip tiny">出处待核对</span>
           </div>
           <p>{{ warn.reason }}</p>
@@ -216,7 +238,7 @@ function tone(school: SchoolResult): string {
             <span class="chip" :class="tone(school)">
               {{ TENDENCY[school.tendency] }} {{ sign(school.scoreDelta) }}
             </span>
-            <span v-if="school.status !== 'FULL'" class="chip warn">{{ school.status }}</span>
+            <span v-if="school.status !== 'FULL'" class="chip warn">{{ STATUS[school.status] }}</span>
           </div>
           <p v-if="school.partialReason" class="src">部分计算：{{ school.partialReason }}</p>
           <div v-for="rule in school.subRules" :key="rule.ruleId" class="rule">
@@ -227,13 +249,12 @@ function tone(school: SchoolResult): string {
                 {{ sign(rule.scoreDelta) }}
               </span>
               <span v-if="rule.needsHumanReview" class="chip warn tiny">待人工复核</span>
-              <span class="id">{{ rule.ruleId }}</span>
             </div>
             <p v-for="(reason, index) in rule.reasons" :key="index" class="reason">· {{ reason }}</p>
             <p v-if="rule.dataGap" class="gap">数据缺口：{{ rule.dataGap }}</p>
             <p class="src">
               出处：{{ rule.source.title }}{{ rule.source.locus ? `（${rule.source.locus}）` : '' }}
-              · 校验状态 {{ rule.verification }}
+              · 校验状态 {{ VERIFICATION_LABELS[rule.verification as VerificationStatus] ?? '原文未核对' }}
             </p>
             <p v-if="rule.source.lineageNote" class="src">流派提示：{{ rule.source.lineageNote }}</p>
           </div>
@@ -280,7 +301,7 @@ function tone(school: SchoolResult): string {
             <b>{{ conflict.schools.map((id) => SCHOOL_LABELS[id]).join(' × ') }}</b>
           </div>
           <p>{{ conflict.issue }}</p>
-          <p class="src">涉及规则：{{ conflict.ruleIds.join('、') || '未列出计分项' }}</p>
+          <p class="src">涉及规则：{{ ruleNamesOf(conflict.ruleIds) }}</p>
         </div>
         <div class="weights">
           <span class="muted">各派用事倾向（并列展示，不参与合议）：</span>
@@ -424,12 +445,6 @@ function tone(school: SchoolResult): string {
 .rule p,
 .conflict p {
   margin: 4px 0 0;
-}
-
-.id {
-  font-family: ui-monospace, monospace;
-  font-size: 10px;
-  color: var(--muted);
 }
 
 .verdict {

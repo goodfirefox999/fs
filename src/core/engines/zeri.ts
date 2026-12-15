@@ -289,7 +289,7 @@ export function buildZeRi(query: ZeRiQuery): ZeRiResult {
       `符合全部条件 ${eligible} 天，当前按日期升序展示 ${items.length} 天。`,
     '正五行、三合、董公、玄空大卦、天星五派并列输出，仲裁层只做透明加权与冲突标记，不合并任何一派的原始结论。',
     '天星派仅计算太阳（误差界已标注），太阴与五星四余未计算；玄空大卦的日课配卦映射存在流派分歧，均标注待人工复核。',
-    '规则出处全部标注 verification_status=unverified，需人工核对后方可视为确认。',
+    '规则出处核对状态全部标注为「原文未核对」，需人工核对后方可视为确认。',
     '择日结果为民俗日程参考，不替代施工、气象、地质、消防与安全评估。',
   ]
   if (!mountBranch && query.mountShan) {

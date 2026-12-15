@@ -55,7 +55,7 @@ export const ANALYSIS_NOTES: AnalysisNote[] = [
     title: '证据等级与未考证标记',
     text:
       '每条规则标证据等级（原文已核对／已计算验证／公认出处原文未核对／流派口径／已删除）；' +
-      '规则出处仍标 verification_status=unverified，需人工核对后方可视为确认。',
+      '规则出处核对状态仍为「原文未核对」，需人工核对后方可视为确认。',
     basis: 'src/core/zeri/types.ts（EvidenceLevel）、src/core/engines/zeri.ts（notes 口径行）',
   },
   {
