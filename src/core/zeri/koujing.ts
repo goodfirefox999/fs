@@ -10,6 +10,7 @@
 import type { LateZiMode, TrueSolarMode } from '../types'
 import { addDays } from '../utils/date'
 import { branchOfClockMinutes, isLateZiMinutes, trueSolarMinutes } from './facts'
+import { ZERI_KOUJING_BAZI_NOTE } from '../koujing/copy'
 
 export const DEFAULT_LATE_ZI_MODE: LateZiMode = 'SAME_DAY'
 export const DEFAULT_TRUE_SOLAR_MODE: TrueSolarMode = 'OFF'
@@ -220,6 +221,7 @@ export function kouJingLine(options: KouJingOptions = {}): string {
   return (
     `当前口径：${lateZi}；${trueSolar}；` +
     '换年＝立春当日（元运与年柱同源）；换月＝交节当日；' +
-    '时区＝按东八区钟表时间，未做时区与夏令时校正。'
+    '时区＝按东八区钟表时间，未做时区与夏令时校正。' +
+    ZERI_KOUJING_BAZI_NOTE
   )
 }

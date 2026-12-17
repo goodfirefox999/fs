@@ -61,6 +61,8 @@ import {
   wuxingBars,
   type BaziForm,
 } from '../bazi/model'
+import { BAZI_KOUJING_CONTRAST_NOTE } from '@core/koujing/copy'
+import { compareLateZiPillars } from '@core/koujing/lateZiCompare'
 import { renderBaziReportHtml } from '../report/bazi'
 import { formatSavedAt, loadSavedProfiles, removeProfile, saveProfile, type SavedBaziProfile } from '../bazi/saved'
 
@@ -97,6 +99,16 @@ const inspector = computed(() =>
 const shaData = computed(() => (shaOpen.value ? shenshaInfo(shaOpen.value) : null))
 const savedProfiles = ref<SavedBaziProfile[]>(loadSavedProfiles())
 const savedMessage = ref('')
+/** 晚子时对照：默认展示签核样例 2027-01-06 23:30 */
+const lateZiDate = ref('2027-01-06')
+const lateZiTime = ref('23:30')
+const lateZiCompare = computed<{ result: ReturnType<typeof compareLateZiPillars> | null; error: string }>(() => {
+  try {
+    return { result: compareLateZiPillars(lateZiDate.value, lateZiTime.value), error: '' }
+  } catch (e) {
+    return { result: null, error: e instanceof Error ? e.message : String(e) }
+  }
+})
 
 function saveCurrentProfile() {
   const current = chart.value
@@ -652,10 +664,48 @@ function effectLabel(v: string) {
               </tr>
             </tbody>
           </table>
+          <p class="tip koujing-contrast">{{ BAZI_KOUJING_CONTRAST_NOTE }}</p>
           <p class="tip">
             真太阳时默认开启；关闭后按输入民用时间直接排盘（time_basis = civil）。
             交运只给「某日某时辰」的双时辰窗口，不伪造分钟级古法时刻。
           </p>
+        </section>
+
+        <section class="card latezi-card">
+          <div class="card-title">
+            <span>晚子时对照</span>
+            <span class="muted small">择日 vs 八字</span>
+          </div>
+          <div class="row-2">
+            <label class="field">
+              <span class="field-label">日期</span>
+              <input v-model="lateZiDate" class="input" type="date" />
+            </label>
+            <label class="field">
+              <span class="field-label">钟表时刻</span>
+              <input v-model="lateZiTime" class="input" type="time" />
+            </label>
+          </div>
+          <p v-if="lateZiCompare.error" class="alert bad">{{ lateZiCompare.error }}</p>
+          <template v-else-if="lateZiCompare.result">
+            <p class="muted small latezi-note">{{ lateZiCompare.result.note }}</p>
+            <div
+              v-for="row in lateZiCompare.result.rows"
+              :key="row.id"
+              class="latezi-row"
+              :class="{ current: row.inUse }"
+            >
+              <div class="latezi-head">
+                <b>{{ row.label }}</b>
+                <span class="serif latezi-gz">{{ row.dayPillar }}日 · {{ row.hourPillar }}时</span>
+              </div>
+              <p class="muted small latezi-rule">{{ row.rule }}</p>
+              <div class="latezi-tags">
+                <span v-for="u in row.usedBy" :key="u" class="chip mini">{{ u }}</span>
+              </div>
+            </div>
+          </template>
+          <p class="tip">纯呈现对照，不改变任何引擎口径与默认值。</p>
         </section>
       </aside>
 
@@ -2236,5 +2286,52 @@ button.chip.ss:hover {
 
 .saved-row:hover b {
   color: var(--jade);
+}
+
+.koujing-contrast {
+  border-color: rgba(176, 138, 79, 0.45);
+  background: var(--gold-soft);
+  color: var(--ink-2);
+}
+
+.latezi-note {
+  margin: 0 0 6px;
+  line-height: 1.6;
+}
+
+.latezi-row {
+  padding: 7px 8px;
+  margin-bottom: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fffefb;
+}
+
+.latezi-row.current {
+  border-color: rgba(63, 107, 90, 0.45);
+  background: rgba(63, 107, 90, 0.05);
+}
+
+.latezi-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.latezi-gz {
+  font-size: 14px;
+  color: var(--jade);
+  white-space: nowrap;
+}
+
+.latezi-rule {
+  margin: 2px 0 4px;
+}
+
+.latezi-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 </style>

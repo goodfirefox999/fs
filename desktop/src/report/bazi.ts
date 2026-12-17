@@ -5,6 +5,7 @@
  * 盘面数值全部来自 `@core/bazi` 的确定性输出，本文件只做排版，不新增任何判断。
  */
 import type { BaziChart, BaziFlowMonth } from '@core/bazi'
+import { BAZI_KOUJING_CONTRAST_NOTE } from '@core/koujing/copy'
 import { buildBaziPreview } from '@core/bazi'
 import {
   CAPACITY_LABELS,
@@ -305,6 +306,7 @@ export function renderBaziReportHtml(chart: BaziChart, meta: BaziReportMeta): st
 
   <h2>排盘口径</h2>
   <table class="kv">${ruleRows || '<tr><td class="muted">—</td></tr>'}</table>
+  <p class="note">${escapeHtml(BAZI_KOUJING_CONTRAST_NOTE)}</p>
 
   <h2>神煞（原局）</h2>
   ${(['year', 'month', 'day', 'hour'] as const)

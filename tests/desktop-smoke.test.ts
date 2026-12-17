@@ -31,6 +31,8 @@ describe('桌面工作台', () => {
     expect(wrapper.text()).toContain('用事')
     // 左侧面板的「度落某山」依赖 degMountain，漏定义时这里会抛错
     expect(wrapper.text()).toContain('度落')
+    // 择日侧口径行反向明示八字口径（与八字页共用同源常量）
+    expect(wrapper.text()).toContain('择日按历日口径，八字模块为盲派口径，两者晚子时日柱可能不同。')
 
     const navs = wrapper.findAll('.mod')
     expect(navs.length).toBeGreaterThanOrEqual(5)
@@ -69,8 +71,27 @@ describe('桌面工作台', () => {
       '出生地（省 / 市 / 区县',
       '即时排盘',
       '最近命盘',
+      '晚子时对照',
     ]) {
       expect(wrapper.text(), `八字页缺少「${label}」`).toContain(label)
+    }
+    // 口径差异明示（本盘口径卡）：与择日模块口径不同、属口径差异非计算错误
+    expect(wrapper.text()).toContain(
+      '本模块按盲派口径（0 点换日、早晚子时分排），与择日模块口径（晚子时默认归当日，可在口径面板切换）不同；' +
+        '23:00–24:00 出生/用事时两边日柱可能不同，属口径差异非计算错误。',
+    )
+    // 晚子时对照默认样例 2027-01-06 23:30：三口径签核值 + 本程序使用方标注
+    for (const text of [
+      '子初换日',
+      '丙戌日 · 戊子时',
+      '早晚子分柱',
+      '乙酉日 · 戊子时',
+      '子正换日',
+      '乙酉日 · 丙子时',
+      '择日默认（晚子时＝归当日）',
+      '八字模块（盲派：0 点换日、早晚子时分排）',
+    ]) {
+      expect(wrapper.text(), `晚子时对照缺少「${text}」`).toContain(text)
     }
     // 默认样例 1990-06-15 12:00 男（安徽宣城，Asia/Shanghai 夏令时 +9 → 真太阳时 10:53）：四柱 庚午 壬午 辛亥 癸巳
     expect(wrapper.text()).toContain('辛亥')

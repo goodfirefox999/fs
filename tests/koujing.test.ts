@@ -502,6 +502,8 @@ describe('口径明示：三端同源同文案', () => {
     expect(line).toContain('换年＝立春当日')
     expect(line).toContain('换月＝交节当日')
     expect(line).toContain('未做时区与夏令时校正')
+    // 反向明示：择日历日口径 vs 八字盲派口径（晚子时日柱可能不同）
+    expect(line).toContain('择日按历日口径，八字模块为盲派口径，两者晚子时日柱可能不同。')
   })
 
   it('口径未生效时明示原因，不得静默', () => {

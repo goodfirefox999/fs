@@ -8,6 +8,8 @@
 import { computed, reactive, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import AppHeader from '@/components/AppHeader.vue'
+import { BAZI_KOUJING_CONTRAST_NOTE } from '@/core/koujing/copy'
+import { compareLateZiPillars } from '@/core/koujing/lateZiCompare'
 import {
   analyzeBazi,
   buildBaziFlowMonths,
@@ -62,6 +64,16 @@ const flowMonths = ref<BaziFlowMonth[]>([])
 const selectedMonthIndex = ref<number | null>(null)
 const shaOpen = ref('')
 const selectedNodeId = ref('')
+/** 晚子时对照：默认展示签核样例 2027-01-06 23:30 */
+const lateZiDate = ref('2027-01-06')
+const lateZiTime = ref('23:30')
+const lateZiCompare = computed<{ result: ReturnType<typeof compareLateZiPillars> | null; error: string }>(() => {
+  try {
+    return { result: compareLateZiPillars(lateZiDate.value, lateZiTime.value), error: '' }
+  } catch (e) {
+    return { result: null, error: e instanceof Error ? e.message : String(e) }
+  }
+})
 
 const provinces = getProvinces()
 const cities = computed(() => getCities(form.provinceCode))
@@ -235,6 +247,12 @@ function onAreaPick(e: any) {
   if (!a) return
   form.areaCode = a.c
   applyRegion()
+}
+function onLateZiDate(e: any) {
+  lateZiDate.value = e.detail.value
+}
+function onLateZiTime(e: any) {
+  lateZiTime.value = e.detail.value
 }
 function fillNow() {
   const now = new Date()
@@ -435,6 +453,49 @@ onLoad(() => {
           <button v-if="form.mode === 'datetime'" class="ghost-btn" @click="fillNow">即时排盘</button>
         </view>
         <text v-if="error" class="error-text">{{ error }}</text>
+        <text class="mini muted koujing-note">{{ BAZI_KOUJING_CONTRAST_NOTE }}</text>
+      </view>
+
+      <!-- 晚子时对照（纯呈现） -->
+      <view class="card latezi-card">
+        <view class="card-head">
+          <text class="card-title serif">晚子时对照</text>
+          <text class="mini muted">择日 vs 八字</text>
+        </view>
+        <view class="row two">
+          <view class="half">
+            <text class="label">日期</text>
+            <picker mode="date" :value="lateZiDate" @change="onLateZiDate">
+              <view class="picker">{{ lateZiDate }}</view>
+            </picker>
+          </view>
+          <view class="half">
+            <text class="label">钟表时刻</text>
+            <picker mode="time" :value="lateZiTime" @change="onLateZiTime">
+              <view class="picker">{{ lateZiTime }}</view>
+            </picker>
+          </view>
+        </view>
+        <text v-if="lateZiCompare.error" class="error-text">{{ lateZiCompare.error }}</text>
+        <template v-else-if="lateZiCompare.result">
+          <text class="mini muted latezi-note">{{ lateZiCompare.result.note }}</text>
+          <view
+            v-for="row in lateZiCompare.result.rows"
+            :key="row.id"
+            class="latezi-row"
+            :class="{ current: row.inUse }"
+          >
+            <view class="latezi-head">
+              <text class="strong">{{ row.label }}</text>
+              <text class="serif latezi-gz">{{ row.dayPillar }}日 · {{ row.hourPillar }}时</text>
+            </view>
+            <text class="mini muted">{{ row.rule }}</text>
+            <view class="tag-row">
+              <text v-for="u in row.usedBy" :key="u" class="ss-chip">{{ u }}</text>
+            </view>
+          </view>
+        </template>
+        <text class="mini muted">纯呈现对照，不改变任何引擎口径与默认值。</text>
       </view>
 
       <template v-if="chart">
@@ -1638,5 +1699,43 @@ onLoad(() => {
   color: var(--gold);
   font-weight: 600;
   letter-spacing: 0.06em;
+}
+
+.koujing-note {
+  display: block;
+  margin-top: 10rpx;
+  line-height: 1.6;
+}
+
+.latezi-note {
+  line-height: 1.6;
+}
+
+.latezi-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  padding: 12rpx 14rpx;
+  border: 1rpx solid var(--line);
+  border-radius: var(--radius);
+  background: #fffefb;
+}
+
+.latezi-row.current {
+  border-color: rgba(45, 90, 74, 0.45);
+  background: var(--jade-soft);
+}
+
+.latezi-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10rpx;
+}
+
+.latezi-gz {
+  font-size: 30rpx;
+  color: var(--jade);
+  white-space: nowrap;
 }
 </style>
