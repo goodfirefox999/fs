@@ -53,6 +53,67 @@ describe('桌面工作台', () => {
     // 次级区：结构性必中的单宫项不与主要格局同级平铺
     expect(wrapper.text()).toContain('单宫伏吟/反吟（结构性必中，仅供逐宫参考）')
 
+    // 八字：盲派排盘（吸收自 Zhenyi-bazi），默认样例自动出盘
+    await nav('八字').trigger('click')
+    await flushPromises()
+    for (const label of [
+      '盲派排盘',
+      '命局点睛',
+      '四柱命盘',
+      '天干留意',
+      '地支留意',
+      '大运',
+      '流年',
+      '流月',
+      '神煞',
+      '出生地（省 / 市 / 区县',
+      '即时排盘',
+      '最近命盘',
+    ]) {
+      expect(wrapper.text(), `八字页缺少「${label}」`).toContain(label)
+    }
+    // 默认样例 1990-06-15 12:00 男（安徽宣城，Asia/Shanghai 夏令时 +9 → 真太阳时 10:53）：四柱 庚午 壬午 辛亥 癸巳
+    expect(wrapper.text()).toContain('辛亥')
+    expect(wrapper.text()).toContain('天乙贵人')
+    expect(wrapper.text()).toContain('乾造')
+    // 神煞说明弹层：点神煞 → 显示说明 → 关闭
+    const shaBtn = wrapper.findAll('button.chip.ss').find((btn) => btn.text().trim() === '天乙贵人')
+    expect(shaBtn, '四柱表应有可点击的神煞「天乙贵人」').toBeTruthy()
+    await shaBtn!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('一句话取象')
+    expect(wrapper.text()).toContain('传统提示')
+    const closeSha = wrapper.findAll('button').find((btn) => btn.text().includes('关闭 ×'))
+    expect(closeSha, '神煞弹层应有「关闭 ×」').toBeTruthy()
+    await closeSha!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('一句话取象')
+
+    // 专业岁运：七柱联排 + 第一主功状态重演
+    const luckTab = wrapper.findAll('button').find((btn) => btn.text().trim() === '专业岁运')
+    expect(luckTab, '八字页应有「专业岁运」页签').toBeTruthy()
+    await luckTab!.trigger('click')
+    await flushPromises()
+    for (const label of ['七柱联排', '第一主功 · 岁运状态重演', '大运阶段门', '触发依据']) {
+      expect(wrapper.text(), `八字岁运页缺少「${label}」`).toContain(label)
+    }
+    // 盲派判盘：盘面探索（节点高亮 + 点击查看）+ 候选路径
+    const judgeTab = wrapper.findAll('button').find((btn) => btn.text().trim() === '盲派判盘')
+    expect(judgeTab, '八字页应有「盲派判盘」页签').toBeTruthy()
+    await judgeTab!.trigger('click')
+    await flushPromises()
+    for (const label of ['盘面探索', '候选做功路径', '根气分层', '关系事实', '证据链']) {
+      expect(wrapper.text(), `八字判盘页缺少「${label}」`).toContain(label)
+    }
+    expect(wrapper.find('.inspector').exists(), '盘面探索应默认选中第一主线主体节点').toBe(true)
+    expect(wrapper.find('.inspector').text()).toContain('当前意向')
+    // 点击日柱地支节点，探索面板切换到该节点
+    const dayBranchBtn = wrapper.findAll('.explore-node.branch').at(2)
+    expect(dayBranchBtn, '应有四柱地支节点按钮').toBeTruthy()
+    await dayBranchBtn!.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.inspector').text()).toContain('地支实体')
+
     // 罗盘：读数面板与采用按钮
     await nav('罗盘').trigger('click')
     await flushPromises()

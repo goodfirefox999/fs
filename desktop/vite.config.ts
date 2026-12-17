@@ -24,6 +24,8 @@ export default defineConfig({
         // 也让规则引擎的变更不使整个 UI 缓存失效。
         manualChunks(id) {
           // 只按路径归类，不列具体入口文件（各子目录的 index.ts 并非都存在）
+          // 省市区经纬度数据（约 265 KB）单独成块：随八字模块加载，不挤占核心引擎块。
+          if (id.includes('china-regions')) return 'regions-data'
           if (id.includes('/src/core/')) return 'core-engine'
           if (id.includes('node_modules')) return 'vendor'
           return undefined

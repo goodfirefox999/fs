@@ -26,6 +26,7 @@ npm run build:mp-weixin
 ```
 src/core/          排盘、八宅、仙命、分金、择日与《协纪辨方书》神煞引擎与常量
 src/core/zeri/     多流派择日引擎：历法事实层、大煞前置层、五派规则包、仲裁层
+src/core/bazi/     八字（盲派）：四柱 / 真太阳时 / 大运流年流月 / 神煞 / 盲派做功判盘（移植自 Zhenyi-bazi，MIT）
 src/core/astro/    太阳视黄经与均时差（Meeus 截断式，精度已逐日校验）
 src/components/    罗盘、九宫盘等展示组件
 src/pages/         首页、建档、报告、罗盘、择日、分享图、档案、我的、说明
@@ -49,6 +50,7 @@ npm run desktop:dist    # electron-builder 打 macOS dmg + zip（未签名，本
 
 - 目录：`desktop/main.cjs`（主进程、档案 JSON 读写走 IPC + userData）、`desktop/preload.cjs`（contextBridge，`sandbox: true`、`nodeIntegration: false`）、`desktop/src/`（Vue 3 三栏工作台）。
 - 模块：**择日**（五派并列 + 大煞前置 + 排除统计）、**排盘**（八宅 / 玄空飞星 / 流年紫白 / 仙命，四派并列）、
+  **八字**（盲派排盘：基本命盘 / 专业岁运 / 盲派判盘，七柱联排 + State Replay + 命盘报告导出）、
   **罗盘**（真北/磁北换算、二十四山与分金读数、采用为坐向）、**档案**（本地持久化 + 导入导出 + 结论快照对比）。
 - 罗盘（`desktop/src/components/CompassSvg.vue` + `views/CompassView.vue`）：用 SVG 重写，不复用
   `src/components/CompassDial.vue`（后者依赖 `uni.createCanvasContext`，桌面端不可用且要等 80ms 重绘）。
@@ -162,6 +164,8 @@ npm run content   # 重新生成 src/core/data/shuangxing.json（并同步遗留
 
 已实现：三元九运排盘、兼向出卦与替卦起星（同宫同阴阳不替、阴阳互兼用替、出卦必替）、五黄入中策略、旺山旺向/上山下水等格局、八宅命卦与八分区、120 分金、仙命纳音比对、择日硬条件筛选、《钦定协纪辨方书》宜忌等第与神煞起例、吉神宜趋／凶煞宜忌／二十八宿／值神／吉时／吉神方位、年度/月度紫白、罗盘采样与手动输入、九宫/分析/八宅/仙命/择日报告、分享图、本地档案与完整内容包。
 
+八字模块（吸收自 `ZHENYI-ORG/Zhenyi-bazi`，MIT）：0 点换日 / 早晚子时分排 / 立春分年 / 精确节令分月 / 真太阳时（经度差 + 均时差，支持 IANA 时区与夏令时）、四柱 / 十神 / 藏干 / 纳音 / 旬空 / 十二长生 / 胎元命宫身宫胎息、盲派虚岁起运（三日一岁，余一舍余二进）、年命纳音交运（真实双时辰窗口）、大运干支五年分运、流年（立春）/ 流月（十二节令）/ 小运 / 四柱大限 / 五行评分、结构化神煞规则引擎（原局 + 大运 + 流年）、盲派做功判盘（第一主功、宾主体用、墓库状态机、根气分层、阶段门、State Replay、证据链）。桌面端提供「八字」模块（基本命盘 / 专业岁运 / 盲派判盘三页签，七柱联排 + State Replay + 命盘 HTML 报告导出）与小程序 / H5 首页快捷工具「八字排盘」页；另含神煞说明词典（点击神煞看查法与解释）、全国省市区三级选择（自动回填经度与时区并提示坐标质量）、关系留意（天干/地支合冲摘要）、四柱节点探索（主体/目标高亮 + 宾主/根气/来源/意向/关系）、命局点睛（确定性取象 + 主线回接）、即时排盘与本机最近命盘。核心位于 `src/core/bazi/`，与择日 / 排盘四派互不覆盖（不改规则包版本与档案哈希）。实施与边界说明见 `docs/BAZI-ABSORPTION-2026-12-17.md`，全仓逐模块解读见 `docs/BAZI-FULL-INTERPRETATION-2026-12-17.md`。
+
 月支与太岁按「交节当日、立春当日」切换，与传统通书一致（lunar-javascript 的 Exact 系列按交节时刻切换，日级择日会差一天）。
 
 未实现/需人工复核：丧坑、丧窟、刺穴、地虎食骨等流派差异大的分金细则；天星派的太阴、五星与四余；日课干支到六十四卦的流派映射；小程序码分享；云端档案同步；规格中的 AI 解释层（需生成式 AI 备案与内容审核方案后再上线）。
@@ -205,6 +209,7 @@ npm run content   # 重新生成 src/core/data/shuangxing.json（并同步遗留
 完整清单见 `THIRD_PARTY_NOTICES.md`（含随包依赖、仅开发期使用的校验基准、因许可原因未使用其代码的仓库）。要点：
 
 - `lunar-javascript`（MIT）：历法、宜忌、吉神凶煞、二十八宿、时辰吉凶、吉神方位。
+- `ZHENYI-ORG/Zhenyi-bazi`（MIT，Copyright (c) 2026 ZhenYi）：八字排盘核心、真太阳时、盲派起运交运、神煞规则数据与盲派做功判盘引擎移植为 `src/core/bazi/`；对拍见 `tests/bazi-parity.test.ts`，完整许可文本见 `THIRD_PARTY_NOTICES.md`。
 - 择日神煞与宜忌等第表按 [`OPN48/cnlunar`](https://github.com/OPN48/cnlunar)（MIT, Copyright (c) 2025 OPN48）的 `godType='8char'` 口径移植为 TypeScript，源数据出自《钦定协纪辨方书》；`tests/fixtures/xieji-oracle.json` 由该库 2026–2027 年输出逐日生成，用于交叉校验。
 - 玄空与八宅盘面另有 `tests/fixtures/xuankong-oracle.json`、`bazhai-oracle.json` 两套独立实现结果做交叉校验。
 - 两处已知偏离 cnlunar 的实现差异：土王用事从「四立前十八日」正文（cnlunar 取十七日）；岁德、岁德合按立春换年（cnlunar 以正月初一换年）。二者在 `tests/xieji-oracle.test.ts` 中单独断言。

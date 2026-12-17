@@ -38,6 +38,10 @@ function openZeri() {
   uni.navigateTo({ url: '/pages/zeri/index' })
 }
 
+function openBazi() {
+  uni.navigateTo({ url: '/pages/bazi/index' })
+}
+
 function openGuide() {
   uni.navigateTo({ url: '/pages/guide/index' })
 }
@@ -151,6 +155,13 @@ function summaryOf(id: string) {
           </view>
           <text class="tool-name">择日参考</text>
           <text class="tool-hint">按用途筛选候选日</text>
+        </view>
+        <view class="tool" @click="openBazi">
+          <view class="tool-icon">
+            <text class="tool-icon-char serif">命</text>
+          </view>
+          <text class="tool-name">八字排盘</text>
+          <text class="tool-hint">盲派四柱岁运</text>
         </view>
         <view class="tool" @click="openGuide">
           <view class="tool-icon">
@@ -450,8 +461,8 @@ function summaryOf(id: string) {
 /* ═══ 快捷工具 ═══ */
 .tools {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16rpx;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12rpx;
   margin-top: 24rpx;
 }
 .tool {

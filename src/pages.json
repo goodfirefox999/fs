@@ -50,6 +50,13 @@
       }
     },
     {
+      "path": "pages/bazi/index",
+      "style": {
+        "navigationBarTitleText": "八字排盘",
+        "navigationStyle": "custom"
+      }
+    },
+    {
       "path": "pages/guide/index",
       "style": {
         "navigationBarTitleText": "使用说明与边界"

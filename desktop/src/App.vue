@@ -13,6 +13,7 @@ import ArchiveView from './views/ArchiveView.vue'
 import PaipanView from './views/PaipanView.vue'
 import CompassView from './views/CompassView.vue'
 import LuanTouView from './views/LuanTouView.vue'
+import BaziView from './views/BaziView.vue'
 import { useArchiveStore } from './archive/store'
 import { useLuanTouStore } from './luantou/store'
 import { useRecentStore } from './recent/store'
@@ -42,7 +43,7 @@ const monthCursor = ref(state.startDate.slice(0, 7))
 const cache = new Map<string, DayEvaluation>()
 
 /** 模块切换：五个模块共用一个工作台状态。 */
-const module = ref<'zeri' | 'paipan' | 'compass' | 'luantou' | 'archive'>('zeri')
+const module = ref<'zeri' | 'paipan' | 'bazi' | 'compass' | 'luantou' | 'archive'>('zeri')
 // reactive 包装：模板里直接读 archive.archives / archive.errorMessage，不必写 .value
 const archive = reactive(useArchiveStore())
 /** 峦头标注层：按档案 id 独立存储，不进档案的 inputHash */
@@ -527,6 +528,9 @@ scan()
         <button class="mod" :class="{ on: module === 'paipan' }" @click="module = 'paipan'">
           排盘
         </button>
+        <button class="mod" :class="{ on: module === 'bazi' }" @click="module = 'bazi'">
+          八字
+        </button>
         <button class="mod" :class="{ on: module === 'compass' }" @click="module = 'compass'">
           罗盘
         </button>
@@ -740,6 +744,7 @@ scan()
         @scan="requestScan"
         @run="recordQueryAndScan"
       />
+      <BaziView v-else-if="module === 'bazi'" />
       <CompassView v-else-if="module === 'compass'" :state="state" @scan="requestScan" />
       <LuanTouView
         v-else-if="module === 'luantou'"

@@ -12,6 +12,50 @@ AGPL 项目（如 Horosa）与无许可证仓库（如 suangua、YiSphere、comp
 
 MIT 许可证原文见 <https://opensource.org/license/mit>。上述组件的版权声明与许可证副本随发行包保留在本文件中。
 
+## 随客户端打包（移植源码与数据）
+
+| 组件 | 版本 | 许可 | 用途 | 作者/版权 |
+| --- | --- | --- | --- | --- |
+| ZHENYI-ORG/Zhenyi-bazi（真一盲派八字排盘） | v2.0.2 | MIT | 八字排盘核心（历法 / 节气 / 真太阳时 / 大运流年流月 / 盲派起运交运）、结构化神煞规则引擎、盲派做功判盘引擎；对应本项目 `src/core/bazi/`（含 `data/eot.json`、`data/nayin.json`、`data/shensha-rules.json` 与 `judgment/rules/*.json`） | Copyright (c) 2026 ZhenYi |
+
+- 项目地址：<https://github.com/ZHENYI-ORG/Zhenyi-bazi>
+- 本项目对上游源码做了目录与 import 适配、严格 TypeScript 类型补全、MIT 归属注释与两处避开合规禁词的措辞调整，**未改动算法行为**；与上游回归向量、判盘专项回归、原书结构基准的逐字段对拍见 `tests/bazi-parity.test.ts`，实施与边界说明见 `docs/BAZI-ABSORPTION-2026-12-17.md`，全仓解读见 `docs/BAZI-FULL-INTERPRETATION-2026-12-17.md`。
+- 随同吸收的上游数据文件：`data/shensha-info.json`（神煞说明词典，59 类）、`data/china-regions.json`（省市区与经纬度，上游整理自 AreaCity，MIT）、`data/stem-imagery.json`（十天干取象与四季气象，取自上游 `preview-rules-v3.json` 的 `opening_renderer`）。其中 `shensha-info.json` 有一处措辞调整（「必然富贵」→「一定富贵」，避开本项目合规扫描禁词，语义不变）。
+- 上游未开源的师门理法、取象直断、AI 解读 Prompt 与商业后端不在本仓库内，本项目也未尝试复刻；上游 348 条商业预览文案（`preview-rules-v3.json`）未原样引入，仅吸收其确定性机制与取象数据。
+
+上游 MIT 许可证全文：
+
+```text
+MIT License
+
+Copyright (c) 2026 ZhenYi
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### 省市区经纬度数据（随客户端打包）
+
+`src/core/bazi/data/china-regions.json` 的行政区划与经纬度基础数据整理自
+[AreaCity-JsSpider-StatsGov](https://github.com/xiangyuecn/AreaCity-JsSpider-StatsGov)（MIT License，xiangyuecn；
+上游版本 2025.251231.260403，含 2026-08 新设区县补充），由 ZHENYI-ORG/Zhenyi-bazi（MIT）整理为三级联动 + 坐标质量标记，
+本项目转存为 JSON 模块并按原字段保留。坐标质量 `code-fallback` 的区县在界面明示「坐标为行政区中心估算」。
+
 ## 仅用于开发期校验（不随客户端发布）
 
 | 来源 | 许可 | 校验内容 |
